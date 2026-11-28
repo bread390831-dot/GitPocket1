@@ -1,0 +1,14 @@
+# 构建产物
+build/
+dist/
+*.apk
+*.idsig
+
+# 签名密钥（每台机器自己生成，不要提交）
+keystore/
+*.jks
+
+# 编辑器 / 系统
+.idea/
+*.iml
+.DS_Store
