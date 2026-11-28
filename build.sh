@@ -5,7 +5,7 @@ BT=/opt/android-sdk/build-tools/34.0.0
 JAR=/opt/android-sdk/platforms/android-34/android.jar
 KEY=keystore/gitpocket.jks
 PASS=${GITPOCKET_KEY_PASS:-gitpocket-local}
-NAME=GitPocket-v0.2.0
+NAME=GitPocket-v0.3.0
 
 if [ ! -f "$KEY" ]; then
   echo "[0/6] generate local signing key"

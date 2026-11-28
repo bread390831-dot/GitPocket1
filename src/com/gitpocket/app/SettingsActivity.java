@@ -80,7 +80,7 @@ public class SettingsActivity extends android.app.Activity {
 
         c.addView(section("关于"));
         LinearLayout about = Ui.card(this);
-        Ui.kv(about, this, "版本", "Git口袋 0.2.0");
+        Ui.kv(about, this, "版本", "Git口袋 0.3.0");
         Ui.kv(about, this, "执行方式", "Termux 中的 git");
         TextView clear = Ui.miniBtn(this, "清空最近仓库记录", Ui.DANGER);
         clear.setOnClickListener(v -> new AlertDialog.Builder(this)

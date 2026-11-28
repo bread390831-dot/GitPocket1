@@ -205,6 +205,10 @@ public class BrowserActivity extends android.app.Activity {
             loading.setVisibility(View.GONE);
             if (isFinishing()) return;
             if (e != null) {
+                if (e instanceof GitService.GitError && ((GitService.GitError) e).dubious) {
+                    returnPath(path);
+                    return;
+                }
                 Ui.error(this, "不是 Git 仓库", Bg.msg(e));
                 return;
             }

@@ -83,14 +83,15 @@ public class GitHubActivity extends android.app.Activity {
     }
 
     private void renderLogin() {
-        LinearLayout intro = Ui.card(this);
-        intro.addView(Ui.t(this, "连接 GitHub 账号", 17, Ui.TEXT, true));
-        TextView d = Ui.sub(this, "用 Personal Access Token（个人访问令牌）登录。令牌只保存在本机，用来：\n"
-                + "· 克隆你的私有仓库\n"
-                + "· 推送 / 拉取时自动认证");
-        d.setPadding(0, Ui.dp(this, 8), 0, 0);
-        intro.addView(d);
-        content.addView(intro);
+        LinearLayout hero = Ui.hero(this);
+        hero.addView(Ui.heroChip(this, "\u25CF  GITHUB"));
+        TextView ht = Ui.t(this, "连接 GitHub", 22, android.graphics.Color.WHITE, true);
+        ht.setPadding(0, Ui.dp(this, 10), 0, 0);
+        hero.addView(ht);
+        TextView hs = Ui.t(this, "用个人访问令牌登录，克隆私有仓库、推送代码", 12, 0xCCFFFFFF, false);
+        hs.setPadding(0, Ui.dp(this, 4), 0, 0);
+        hero.addView(hs);
+        content.addView(hero);
 
         LinearLayout step1 = Ui.card(this);
         step1.addView(Ui.t(this, "1. 创建令牌", 14.5f, Ui.TEXT, true));

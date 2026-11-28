@@ -6,7 +6,9 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -23,22 +25,23 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** 统一的界面工具：颜色、圆角卡片、按钮、顶部栏、底部弹层。 */
+/** 统一的界面工具：配色、卡片、按钮、顶部栏、弹层。 */
 public final class Ui {
-    public static final int BG = 0xFFF4F5F7;
+    public static final int BG = 0xFFF5F7F4;
     public static final int SURFACE = 0xFFFFFFFF;
-    public static final int TEXT = 0xFF171A20;
-    public static final int MUTED = 0xFF6B7280;
-    public static final int PRIMARY = 0xFF1F6F5C;
-    public static final int PRIMARY_DARK = 0xFF14503F;
-    public static final int PRIMARY_SOFT = 0xFFE8F1EE;
+    public static final int TEXT = 0xFF16211C;
+    public static final int MUTED = 0xFF6D7B74;
+    public static final int PRIMARY = 0xFF176B57;
+    public static final int PRIMARY_DARK = 0xFF0C4A3A;
+    public static final int PRIMARY_SOFT = 0xFFE6F2EC;
     public static final int ACCENT = 0xFFF05032;
     public static final int DANGER = 0xFFC0392B;
     public static final int WARN = 0xFFB45309;
-    public static final int WARN_BG = 0xFFFEF3C7;
-    public static final int BORDER = 0xFFE6E8EC;
-    public static final int FIELD = 0xFFF1F3F5;
-    public static final int DIFF_ADD = 0xFFE7F6EC;
+    public static final int WARN_BG = 0xFFFEF0DA;
+    public static final int BORDER = 0xFFE5EAE6;
+    public static final int FIELD = 0xFFF0F3F0;
+    public static final int SUCCESS = 0xFF15803D;
+    public static final int DIFF_ADD = 0xFFE9F7EF;
     public static final int DIFF_DEL = 0xFFFDECEA;
     public static final int DIFF_HUNK = 0xFFEEF2FF;
 
@@ -53,8 +56,8 @@ public final class Ui {
         v.setText(s == null ? "" : s);
         v.setTextSize(sp);
         v.setTextColor(color);
-        if (bold) v.setTypeface(Typeface.DEFAULT_BOLD);
-        v.setLineSpacing(dp(c, 2), 1f);
+        if (bold) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        v.setLineSpacing(dp(c, 2), 1.05f);
         return v;
     }
 
@@ -67,8 +70,8 @@ public final class Ui {
     }
 
     public static TextView label(Context c, String s) {
-        TextView v = t(c, s, 12, MUTED, true);
-        v.setLetterSpacing(0.04f);
+        TextView v = t(c, s, 11, MUTED, true);
+        v.setLetterSpacing(0.08f);
         return v;
     }
 
@@ -125,20 +128,81 @@ public final class Ui {
 
     public static LinearLayout card(Context c) {
         LinearLayout l = col(c);
-        l.setBackground(round(c, SURFACE, 16));
-        l.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
-        l.setElevation(dp(c, 0.5f));
+        GradientDrawable g = round(c, SURFACE, 18);
+        g.setStroke(Math.max(1, dp(c, 0.8f)), BORDER);
+        l.setBackground(g);
+        l.setPadding(dp(c, 16), dp(c, 15), dp(c, 16), dp(c, 15));
         return l;
     }
 
-    public static TextView btn(Context c, String label, boolean primary) {
-        TextView v = t(c, label, 15, primary ? Color.WHITE : PRIMARY, true);
+    public static LinearLayout dashedCard(Context c) {
+        LinearLayout l = col(c);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0x66FFFFFF);
+        g.setCornerRadius(dp(c, 18));
+        g.setStroke(Math.max(1, dp(c, 1)), BORDER, dp(c, 5), dp(c, 4));
+        l.setBackground(g);
+        l.setPadding(dp(c, 16), dp(c, 20), dp(c, 16), dp(c, 20));
+        return l;
+    }
+
+    public static GradientDrawable gradient(Context c, int[] colors, float radiusDp) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
+        g.setCornerRadius(dp(c, radiusDp));
+        return g;
+    }
+
+    public static LinearLayout hero(Context c) {
+        LinearLayout l = col(c);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF1C7A64, 0xFF0C4637});
+        g.setCornerRadius(dp(c, 22));
+        l.setBackground(g);
+        l.setPadding(dp(c, 18), dp(c, 16), dp(c, 18), dp(c, 16));
+        return l;
+    }
+
+    public static TextView heroChip(Context c, String text) {
+        TextView v = t(c, text, 11.5f, Color.WHITE, true);
+        v.setPadding(dp(c, 11), dp(c, 5), dp(c, 11), dp(c, 5));
+        v.setBackground(round(c, 0x33FFFFFF, 20));
+        v.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return v;
+    }
+
+    public static TextView heroBtn(Context c, String label, boolean solid) {
+        TextView v = t(c, label, 13.5f, solid ? PRIMARY_DARK : Color.WHITE, true);
         v.setGravity(Gravity.CENTER);
-        v.setPadding(dp(c, 14), 0, dp(c, 14), 0);
-        v.setMinHeight(dp(c, 44));
-        v.setBackground(primary ? ripple(c, PRIMARY, 12) : ripple(c, PRIMARY_SOFT, 12));
+        v.setPadding(dp(c, 12), 0, dp(c, 12), 0);
+        v.setMinHeight(dp(c, 42));
+        GradientDrawable g = solid ? round(c, Color.WHITE, 13) : round(c, 0x2BFFFFFF, 13);
+        if (!solid) g.setStroke(Math.max(1, dp(c, 1)), 0x55FFFFFF);
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), g, null));
         v.setClickable(true);
         v.setFocusable(true);
+        return v;
+    }
+
+    public static TextView btn(Context c, String label, boolean primary) {
+        TextView v = t(c, label, 14.5f, primary ? Color.WHITE : PRIMARY, true);
+        v.setGravity(Gravity.CENTER);
+        v.setPadding(dp(c, 14), 0, dp(c, 14), 0);
+        v.setMinHeight(dp(c, 46));
+        v.setBackground(primary ? ripple(c, PRIMARY, 14) : ripple(c, PRIMARY_SOFT, 14));
+        v.setClickable(true);
+        v.setFocusable(true);
+        return v;
+    }
+
+    public static TextView outlineBtn(Context c, String label) {
+        TextView v = t(c, label, 14, PRIMARY, true);
+        v.setGravity(Gravity.CENTER);
+        v.setPadding(dp(c, 14), 0, dp(c, 14), 0);
+        v.setMinHeight(dp(c, 46));
+        GradientDrawable g = round(c, 0x00000000, 14);
+        g.setStroke(Math.max(1, dp(c, 1)), BORDER);
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x14000000), g, null));
+        v.setClickable(true);
         return v;
     }
 
@@ -146,7 +210,7 @@ public final class Ui {
         TextView v = t(c, label, 12.5f, color, true);
         v.setGravity(Gravity.CENTER);
         v.setPadding(dp(c, 10), dp(c, 6), dp(c, 10), dp(c, 6));
-        v.setBackground(round(c, 0x00000000, 8));
+        v.setBackground(ripple(c, 0x00000000, 9));
         v.setClickable(true);
         v.setSingleLine(true);
         v.setEllipsize(TextUtils.TruncateAt.END);
@@ -156,11 +220,11 @@ public final class Ui {
     public static EditText input(Context c, String hint) {
         EditText e = new EditText(c);
         e.setHint(hint);
-        e.setTextSize(15);
+        e.setTextSize(14.5f);
         e.setTextColor(TEXT);
-        e.setHintTextColor(0xFF9AA1AB);
-        e.setBackground(round(c, FIELD, 11));
-        e.setPadding(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10));
+        e.setHintTextColor(0xFFA0AAA4);
+        e.setBackground(stroke(c, FIELD, BORDER, 12, 1));
+        e.setPadding(dp(c, 12), dp(c, 11), dp(c, 12), dp(c, 11));
         e.setMinHeight(dp(c, 46));
         e.setSingleLine(true);
         return e;
@@ -170,7 +234,7 @@ public final class Ui {
         EditText e = input(c, hint);
         e.setSingleLine(false);
         e.setGravity(Gravity.TOP | Gravity.START);
-        e.setMinHeight(dp(c, 84));
+        e.setMinHeight(dp(c, 90));
         e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         return e;
     }
@@ -179,6 +243,7 @@ public final class Ui {
         TextView v = t(c, s, 11, fg, true);
         v.setPadding(dp(c, 9), dp(c, 3), dp(c, 9), dp(c, 3));
         v.setBackground(round(c, bg, 20));
+        v.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return v;
     }
 
@@ -192,13 +257,13 @@ public final class Ui {
     public static LinearLayout topbar(Activity a, String title, boolean back, String action, Runnable onAction) {
         LinearLayout bar = row(a);
         bar.setBackgroundColor(SURFACE);
-        bar.setPadding(dp(a, back ? 6 : 16), 0, dp(a, 8), 0);
+        bar.setPadding(dp(a, back ? 10 : 16), 0, dp(a, 12), 0);
         bar.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 56)));
         if (back) {
-            TextView b = t(a, "\u2190", 21, TEXT, false);
+            TextView b = t(a, "\u2190", 19, TEXT, false);
             b.setGravity(Gravity.CENTER);
-            b.setLayoutParams(new LinearLayout.LayoutParams(dp(a, 44), dp(a, 44)));
-            b.setBackground(ripple(a, 0x00000000, 22));
+            b.setLayoutParams(new LinearLayout.LayoutParams(dp(a, 36), dp(a, 36)));
+            b.setBackground(ripple(a, FIELD, 18));
             b.setOnClickListener(v -> a.finish());
             bar.addView(b);
         }
@@ -206,12 +271,12 @@ public final class Ui {
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = dp(a, back ? 4 : 0);
+        tlp.leftMargin = dp(a, back ? 10 : 0);
         bar.addView(tv, tlp);
         if (action != null) {
-            TextView act = t(a, action, 14, PRIMARY, true);
-            act.setPadding(dp(a, 10), dp(a, 8), dp(a, 4), dp(a, 8));
-            act.setBackground(ripple(a, 0x00000000, 10));
+            TextView act = t(a, action, 12.5f, PRIMARY, true);
+            act.setPadding(dp(a, 12), dp(a, 7), dp(a, 12), dp(a, 7));
+            act.setBackground(ripple(a, PRIMARY_SOFT, 16));
             act.setOnClickListener(v -> {
                 if (onAction != null) onAction.run();
             });
@@ -222,6 +287,68 @@ public final class Ui {
         wrap.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 56)));
         wrap.addView(divider(a));
         return wrap;
+    }
+
+    public static LinearLayout sectionHeader(Context c, String title, String action, Runnable onAction) {
+        LinearLayout row = row(c);
+        row.setPadding(0, dp(c, 18), 0, dp(c, 8));
+        row.addView(label(c, title), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (action != null) {
+            TextView a = miniBtn(c, action, PRIMARY);
+            a.setOnClickListener(v -> {
+                if (onAction != null) onAction.run();
+            });
+            row.addView(a);
+        }
+        return row;
+    }
+
+    public static LinearLayout segmentBar(Context c) {
+        LinearLayout l = row(c);
+        l.setBackground(round(c, FIELD, 14));
+        l.setPadding(dp(c, 4), dp(c, 4), dp(c, 4), dp(c, 4));
+        return l;
+    }
+
+    public static TextView segment(Context c, String label, boolean selected) {
+        TextView v = t(c, label, 13, selected ? PRIMARY : MUTED, selected);
+        v.setGravity(Gravity.CENTER);
+        v.setPadding(0, dp(c, 7), 0, dp(c, 7));
+        v.setBackground(selected ? round(c, SURFACE, 11) : round(c, 0x00000000, 11));
+        if (selected) v.setElevation(dp(c, 1));
+        return v;
+    }
+
+    public static View graphNode(Context c, boolean topLine, boolean bottomLine) {
+        return new NodeView(c, topLine, bottomLine);
+    }
+
+    private static class NodeView extends View {
+        private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final boolean top, bottom;
+
+        NodeView(Context c, boolean top, boolean bottom) {
+            super(c);
+            this.top = top;
+            this.bottom = bottom;
+            line.setColor(0xFFDDE6E1);
+            line.setStrokeWidth(Ui.dp(c, 1.4f));
+            ring.setColor(SURFACE);
+            dot.setColor(PRIMARY);
+            setWillNotDraw(false);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            if (top) canvas.drawLine(cx, 0, cx, cy, line);
+            if (bottom) canvas.drawLine(cx, cy, cx, getHeight(), line);
+            canvas.drawCircle(cx, cy, Ui.dp(getContext(), 5.5f), ring);
+            canvas.drawCircle(cx, cy, Ui.dp(getContext(), 3.6f), dot);
+        }
     }
 
     public static ScrollView scroll(Activity a) {
@@ -274,7 +401,8 @@ public final class Ui {
     }
 
     public static TextView avatar(Context c, String letter, int sizeDp) {
-        TextView v = t(c, letter == null || letter.isEmpty() ? "?" : letter.substring(0, 1).toUpperCase(), sizeDp * 0.42f, Color.WHITE, true);
+        TextView v = t(c, letter == null || letter.isEmpty() ? "?" : letter.substring(0, 1).toUpperCase(),
+                sizeDp * 0.42f, Color.WHITE, true);
         v.setGravity(Gravity.CENTER);
         v.setBackground(round(c, PRIMARY, sizeDp));
         v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
@@ -298,17 +426,27 @@ public final class Ui {
         Dialog d = new Dialog(c);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout root = col(c);
-        root.setBackground(roundTop(c, SURFACE, 20));
+        root.setBackground(roundTop(c, SURFACE, 22));
         root.setPadding(dp(c, 20), dp(c, 10), dp(c, 20), dp(c, 24));
         View handle = new View(c);
-        handle.setBackground(round(c, 0xFFDDE1E6, 2));
+        handle.setBackground(round(c, 0xFFDCE3DE, 2));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 4));
         hlp.gravity = Gravity.CENTER_HORIZONTAL;
         root.addView(handle, hlp);
+
+        LinearLayout titleRow = row(c);
         TextView tv = t(c, title, 17, TEXT, true);
+        titleRow.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView close = t(c, "\u00D7", 20, MUTED, false);
+        close.setGravity(Gravity.CENTER);
+        close.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 32), dp(c, 32)));
+        close.setBackground(ripple(c, FIELD, 16));
+        close.setOnClickListener(v -> d.dismiss());
+        titleRow.addView(close);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = dp(c, 14);
-        root.addView(tv, tlp);
+        tlp.topMargin = dp(c, 10);
+        root.addView(titleRow, tlp);
+
         LinearLayout body = col(c);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.topMargin = dp(c, 10);

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#1F6F5C</color>
-    <color name="primary_dark">#14503F</color>
+    <color name="primary">#176B57</color>
+    <color name="primary_dark">#0C4A3A</color>
     <color name="accent">#F05032</color>
-    <color name="bg">#F4F5F7</color>
+    <color name="bg">#F5F7F4</color>
     <color name="surface">#FFFFFF</color>
-    <color name="text">#171A20</color>
-    <color name="muted">#6B7280</color>
-    <color name="border">#E6E8EC</color>
+    <color name="text">#16211C</color>
+    <color name="muted">#6D7B74</color>
+    <color name="border">#E5EAE6</color>
     <color name="danger">#C0392B</color>
 </resources>

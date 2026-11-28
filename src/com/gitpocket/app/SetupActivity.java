@@ -37,12 +37,16 @@ public class SetupActivity extends android.app.Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
 
-        LinearLayout intro = Ui.card(this);
-        intro.addView(Ui.t(this, "真正的 git 仍然在 Termux 里执行", 15, Ui.TEXT, true));
-        TextView id = Ui.sub(this, "Git口袋 只负责图形界面，通过 Termux 的“运行命令”服务调用 git。完成下面几步即可，只需一次。");
-        id.setPadding(0, Ui.dp(this, 6), 0, 0);
-        intro.addView(id);
-        c.addView(intro);
+        LinearLayout hero = Ui.hero(this);
+        hero.addView(Ui.heroChip(this, "\u25CF  一次性设置"));
+        TextView ht = Ui.t(this, "连接 Termux", 22, android.graphics.Color.WHITE, true);
+        ht.setPadding(0, Ui.dp(this, 10), 0, 0);
+        hero.addView(ht);
+        TextView hs = Ui.t(this, "真正的 git 仍然在 Termux 里执行，App 只负责图形界面。",
+                12, 0xCCFFFFFF, false);
+        hs.setPadding(0, Ui.dp(this, 4), 0, 0);
+        hero.addView(hs);
+        c.addView(hero);
 
         // 1. 存储
         LinearLayout s1 = step("1", "允许访问手机存储", "用于和 Termux 交换命令与结果（/sdcard/Download/GitPocket）。");

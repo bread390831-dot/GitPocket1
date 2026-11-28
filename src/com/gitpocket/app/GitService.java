@@ -14,7 +14,9 @@ public final class GitService {
     // ---------------- 数据模型 ----------------
 
     public static class GitError extends Exception {
+        public boolean dubious;
         public GitError(String m) { super(m); }
+        public GitError(String m, boolean dubious) { super(m); this.dubious = dubious; }
     }
 
     public static class FileItem {
@@ -171,19 +173,34 @@ public final class GitService {
     /** 校验并返回仓库根目录；不是 Git 仓库则抛错。 */
     public static String repoRoot(Context c, String path) throws GitError {
         String body = "cd " + q(path) + " 2>/dev/null || { echo __NO__; exit 0; }\n"
-                + "git rev-parse --show-toplevel 2>/dev/null || true\n";
+                + "git rev-parse --show-toplevel 2>&1 || true\n";
         String out = runRaw(c, body, 20000);
         if (out.contains("__NO__")) throw new GitError("目录不存在或无法访问：" + path);
+        if (isDubious(out)) throw new GitError(clean(out), true);
         String root = firstLine(out.replace("__NO__", ""));
         if (root.isEmpty()) throw new GitError("这个文件夹不是 Git 仓库。");
+        if (root.contains("fatal:") || root.contains("error:")) throw new GitError(clean(root));
         return root;
     }
 
+    public static boolean isDubious(String s) {
+        return s != null && s.contains("dubious ownership");
+    }
+
+    /** 让 Termux 里的 git 信任这个目录（只写 safe.directory，不改仓库内容）。 */
+    public static void trustRepo(Context c, String repo) throws GitError {
+        String body = "d=$(cd " + q(repo) + " 2>/dev/null && pwd -P) || { echo '__NO__'; exit 0; }\n"
+                + "git config --global --add safe.directory \"$d\" 2>&1\n"
+                + "echo '@@TRUSTED@@'\n";
+        String out = runRaw(c, body, 20000);
+        if (!out.contains("@@TRUSTED@@")) throw new GitError(clean(out));
+    }
+
     public static Status status(Context c, String repo) throws GitError {
-        String body = "printf '@@B@@\\n'\n"
+        String body = "printf '@@T@@\\n'\n"
+                + "git rev-parse --show-toplevel 2>&1 || true\n"
+                + "printf '@@B@@\\n'\n"
                 + "git symbolic-ref --short HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || true\n"
-                + "printf '@@R@@\\n'\n"
-                + "git rev-parse --show-toplevel 2>/dev/null || true\n"
                 + "printf '@@H@@\\n'\n"
                 + "git rev-parse --verify -q HEAD >/dev/null && echo 1 || echo 0\n"
                 + "printf '@@U@@\\n'\n"
@@ -195,10 +212,20 @@ public final class GitService {
                 + "printf '\\n@@E@@\\n'\n";
         String out = run(c, repo, body, 30000);
 
+        String top = section(out, "T", "B").trim();
+        if (isDubious(top)) throw new GitError(clean(top), true);
+        if (top.isEmpty()) throw new GitError("这个文件夹不是 Git 仓库。");
+        if (top.contains("fatal:") || top.contains("error:")) throw new GitError(clean(top));
+        if (out.contains("fatal:") || out.contains("error: ")) {
+            throw new GitError(clean(out));
+        }
+
         Status st = new Status();
-        st.branch = firstLine(section(out, "B", "R"));
-        st.root = firstLine(section(out, "R", "H"));
-        if (st.root.isEmpty()) throw new GitError("这个文件夹不是 Git 仓库。");
+        st.root = firstLine(top);
+        st.branch = firstLine(section(out, "B", "H"));
+        if (st.branch.startsWith("@@") || st.branch.contains("@@")) {
+            throw new GitError("读取仓库状态失败，请刷新重试。");
+        }
         st.hasHead = "1".equals(firstLine(section(out, "H", "U")));
         st.upstream = firstLine(section(out, "U", "A"));
         if (st.upstream.contains("fatal") || st.upstream.contains("error")) st.upstream = "";
@@ -239,8 +266,9 @@ public final class GitService {
             if (rec.length() < 4) continue;
             char x = rec.charAt(0);
             char y = rec.charAt(1);
+            if (x == '@' || y == '@') continue;
             String path = rec.substring(3);
-            if (path.isEmpty()) continue;
+            if (path.isEmpty() || path.startsWith("@@")) continue;
             FileItem f = new FileItem();
             f.x = x;
             f.y = y;
@@ -346,6 +374,13 @@ public final class GitService {
 
     public static void fetchAll(Context c, String repo) throws GitError {
         runOk(c, repo, "git fetch --all --prune 2>&1\n", 600000);
+    }
+
+    public static String originUrl(Context c, String repo) throws GitError {
+        String body = "git config --get remote.origin.url 2>&1 || true\n";
+        String out = run(c, repo, body, 20000);
+        if (isDubious(out)) throw new GitError(clean(out), true);
+        return firstLine(out);
     }
 
     public static List<RemoteItem> remotes(Context c, String repo) throws GitError {
@@ -561,7 +596,13 @@ public final class GitService {
     }
 
     public static void initRepo(Context c, String dir) throws GitError {
-        String body = "mkdir -p " + q(dir) + " && git -C " + q(dir) + " init -b main 2>&1\n";
+        String body = "mkdir -p " + q(dir) + " && git -C " + q(dir) + " init -b main 2>&1\n"
+                + "rc=$?\n"
+                + "if [ $rc -eq 0 ]; then\n"
+                + "  d=$(cd " + q(dir) + " 2>/dev/null && pwd -P) 2>/dev/null\n"
+                + "  if [ -n \"$d\" ]; then git config --global --add safe.directory \"$d\" 2>/dev/null || true; fi\n"
+                + "fi\n"
+                + "exit $rc\n";
         TermuxClient.Result r;
         try {
             r = TermuxClient.get(c).execSync(body, 30000);

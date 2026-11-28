@@ -24,7 +24,7 @@ public class MainActivity extends android.app.Activity {
     private static final int REQ_CLONE_DIR = 101;
     private static final int REQ_CREATE_DIR = 102;
 
-    private LinearLayout bannerBox, ghBox, recentsBox;
+    private LinearLayout heroBox, ghBox, recentsBox;
     private Dialog busy;
     private EditText pendingField;
 
@@ -40,39 +40,21 @@ public class MainActivity extends android.app.Activity {
 
         ScrollView scroll = Ui.scroll(this);
         LinearLayout content = Ui.col(this);
-        content.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 30));
+        content.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 30));
         scroll.addView(content, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
 
-        bannerBox = Ui.col(this);
-        content.addView(bannerBox);
+        heroBox = Ui.col(this);
+        content.addView(heroBox);
         ghBox = Ui.col(this);
         content.addView(ghBox);
 
-        // 主操作
-        LinearLayout actions = Ui.row(this);
-        TextView open = Ui.btn(this, "打开仓库", true);
-        TextView clone = Ui.btn(this, "克隆仓库", false);
-        open.setOnClickListener(v -> startPicker("repo", REQ_OPEN));
-        clone.setOnClickListener(v -> showCloneSheet());
-        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1f);
-        lp1.rightMargin = Ui.dp(this, 8);
-        actions.addView(open, lp1);
-        actions.addView(clone, new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1f));
-        addTop(content, actions, 14);
-
-        LinearLayout head = Ui.row(this);
-        head.addView(Ui.label(this, "最近仓库"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView ni = Ui.miniBtn(this, "新建仓库", Ui.PRIMARY);
-        ni.setOnClickListener(v -> showCreateSheet());
-        head.addView(ni);
-        addTop(content, head, 22);
-
+        content.addView(Ui.sectionHeader(this, "最近仓库", "新建", this::showCreateSheet));
         recentsBox = Ui.col(this);
-        addTop(content, recentsBox, 8);
+        content.addView(recentsBox);
 
-        TextView footer = Ui.t(this, "v0.2.0 · 图形界面在这里，git 命令在 Termux 里", 11.5f, 0xFFA0A6AF, false);
+        TextView footer = Ui.t(this, "v0.3.0 · 图形界面在这里，git 命令在 Termux 里", 11f, 0xFFA5AFA9, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, Ui.dp(this, 26), 0, 0);
         content.addView(footer);
@@ -85,75 +67,104 @@ public class MainActivity extends android.app.Activity {
         }
     }
 
-    private void addTop(LinearLayout parent, View v, int topDp) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(this, topDp);
-        parent.addView(v, lp);
+    private void refresh() {
+        renderHero();
+        renderGitHub();
+        renderRecents();
     }
 
-    private void refresh() {
-        // Termux 状态
-        bannerBox.removeAllViews();
-        if (!tc().ready()) {
-            LinearLayout card = Ui.card(this);
-            card.setBackground(Ui.round(this, 0xFFFFF6E8, 16));
-            LinearLayout row = Ui.row(this);
-            TextView ic = Ui.t(this, "!", 16, Ui.WARN, true);
-            ic.setGravity(Gravity.CENTER);
-            ic.setBackground(Ui.round(this, 0xFFFFE7C2, 16));
-            ic.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32)));
-            row.addView(ic);
-            LinearLayout text = Ui.col(this);
-            TextView t1 = Ui.t(this, "Termux 还没有连接", 15, Ui.TEXT, true);
-            text.addView(t1);
-            TextView t2 = Ui.sub(this, missingText());
-            t2.setPadding(0, Ui.dp(this, 3), 0, 0);
-            text.addView(t2);
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            tlp.leftMargin = Ui.dp(this, 12);
-            row.addView(text, tlp);
-            card.addView(row);
-            TextView go = Ui.btn(this, "去连接", true);
-            go.setOnClickListener(v -> startActivity(new Intent(this, SetupActivity.class)));
-            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 42));
-            glp.topMargin = Ui.dp(this, 12);
-            card.addView(go, glp);
-            bannerBox.addView(card);
+    private void renderHero() {
+        heroBox.removeAllViews();
+        boolean ready = tc().ready();
+        LinearLayout hero = Ui.hero(this);
+        hero.addView(Ui.heroChip(this, ready ? "\u25CF  Termux 已连接" : "\u25CF  设置未完成"));
+
+        TextView title = Ui.t(this, "把 Git 握在手里", 23, Color.WHITE, true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = Ui.dp(this, 12);
+        hero.addView(title, tlp);
+
+        TextView sub = Ui.t(this, ready ? "Termux 里执行 · 图形界面操作" : "先完成一次设置，之后全部点按",
+                12.5f, 0xCCFFFFFF, false);
+        sub.setPadding(0, Ui.dp(this, 4), 0, 0);
+        hero.addView(sub);
+
+        if (!ready) {
+            TextView miss = Ui.t(this, missingShort(), 11, 0xA8FFFFFF, false);
+            miss.setPadding(0, Ui.dp(this, 6), 0, 0);
+            hero.addView(miss);
         }
 
-        // GitHub 卡片
+        LinearLayout buttons = Ui.row(this);
+        if (ready) {
+            TextView open = Ui.heroBtn(this, "打开仓库", true);
+            open.setOnClickListener(v -> startPicker("repo", REQ_OPEN));
+            TextView clone = Ui.heroBtn(this, "克隆仓库", false);
+            clone.setOnClickListener(v -> showCloneSheet());
+            LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, Ui.dp(this, 42), 1f);
+            lp1.rightMargin = Ui.dp(this, 8);
+            buttons.addView(open, lp1);
+            buttons.addView(clone, new LinearLayout.LayoutParams(0, Ui.dp(this, 42), 1f));
+        } else {
+            TextView setup = Ui.heroBtn(this, "连接 Termux", true);
+            setup.setOnClickListener(v -> startActivity(new Intent(this, SetupActivity.class)));
+            TextView termux = Ui.heroBtn(this, "打开 Termux", false);
+            termux.setOnClickListener(v -> tc().openTermux());
+            LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, Ui.dp(this, 42), 1f);
+            lp1.rightMargin = Ui.dp(this, 8);
+            buttons.addView(setup, lp1);
+            buttons.addView(termux, new LinearLayout.LayoutParams(0, Ui.dp(this, 42), 1f));
+        }
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = Ui.dp(this, 16);
+        hero.addView(buttons, blp);
+        heroBox.addView(hero);
+    }
+
+    private void renderGitHub() {
         ghBox.removeAllViews();
         boolean gh = !Prefs.ghToken(this).isEmpty();
-        LinearLayout ghCard = Ui.card(this);
-        ghCard.setClickable(true);
-        ghCard.setOnClickListener(v -> startActivity(new Intent(this, GitHubActivity.class)));
-        LinearLayout gr = Ui.row(this);
-        String label = gh ? (Prefs.ghName(this).isEmpty() ? Prefs.ghLogin(this) : Prefs.ghName(this)) : "G";
-        gr.addView(Ui.avatar(this, label, 42));
-        LinearLayout gt = Ui.col(this);
-        gt.addView(Ui.t(this, gh ? (Prefs.ghLogin(this).isEmpty() ? "GitHub 已连接" : "@" + Prefs.ghLogin(this)) : "接入 GitHub 账号", 15, Ui.TEXT, true));
-        gt.addView(Ui.sub(this, gh ? "已保存登录，可直接克隆和推送" : "登录后可直接克隆仓库、推送代码"));
-        LinearLayout.LayoutParams gtlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        gtlp.leftMargin = Ui.dp(this, 12);
-        gr.addView(gt, gtlp);
-        TextView act = Ui.miniBtn(this, gh ? "管理" : "连接", Ui.PRIMARY);
-        act.setOnClickListener(v -> startActivity(new Intent(this, GitHubActivity.class)));
-        gr.addView(act);
-        ghCard.addView(gr);
-        addTop(ghBox, ghCard, 12);
+        LinearLayout card = Ui.card(this);
+        card.setClickable(true);
+        card.setBackground(Ui.ripple(this, Ui.SURFACE, 18));
+        card.setOnClickListener(v -> startActivity(new Intent(this, GitHubActivity.class)));
+        LinearLayout row = Ui.row(this);
+        row.addView(Ui.avatar(this, gh ? Prefs.ghLogin(this) : "G", 42));
 
-        // 最近仓库
+        LinearLayout texts = Ui.col(this);
+        String title = gh
+                ? (Prefs.ghName(this).isEmpty() ? Prefs.ghLogin(this) : Prefs.ghName(this))
+                : "接入 GitHub 账号";
+        texts.addView(Ui.t(this, title, 15, Ui.TEXT, true));
+        texts.addView(Ui.sub(this, gh ? "@" + Prefs.ghLogin(this) : "登录后克隆私有仓库、推送代码"));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = Ui.dp(this, 12);
+        row.addView(texts, tlp);
+
+        TextView action = Ui.pill(this, gh ? "已连接" : "连接",
+                gh ? Ui.SUCCESS : Ui.PRIMARY,
+                gh ? 0xFFE9F7EF : Ui.PRIMARY_SOFT);
+        row.addView(action);
+        card.addView(row);
+
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = Ui.dp(this, 14);
+        ghBox.addView(card, clp);
+    }
+
+    private void renderRecents() {
         recentsBox.removeAllViews();
         List<String[]> recents = Prefs.recents(this);
         if (recents.isEmpty()) {
-            LinearLayout empty = Ui.card(this);
+            LinearLayout empty = Ui.dashedCard(this);
             empty.addView(Ui.t(this, "还没有仓库", 15, Ui.TEXT, true));
-            TextView d = Ui.sub(this, "从 Termux 主目录打开已有仓库，或直接从 GitHub 克隆一个。");
-            d.setPadding(0, Ui.dp(this, 6), 0, 0);
+            TextView d = Ui.sub(this, "从 Termux 打开已有仓库，或从 GitHub 克隆一个。");
+            d.setPadding(0, Ui.dp(this, 5), 0, 0);
             empty.addView(d);
             recentsBox.addView(empty);
             return;
         }
+
         LinearLayout card = Ui.card(this);
         card.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
         for (int i = 0; i < recents.size(); i++) {
@@ -161,16 +172,20 @@ public class MainActivity extends android.app.Activity {
             String name = recents.get(i)[1];
             if (name == null || name.isEmpty()) name = baseName(path);
             final String repoName = name;
+
             LinearLayout row = Ui.row(this);
-            row.setPadding(Ui.dp(this, 14), Ui.dp(this, 11), Ui.dp(this, 12), Ui.dp(this, 11));
+            row.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
             row.setBackground(Ui.ripple(this, 0x00000000, 0));
-            TextView icon = Ui.t(this, name.isEmpty() ? "G" : name.substring(0, 1).toUpperCase(), 16, Ui.PRIMARY, true);
+
+            TextView icon = Ui.t(this, repoName.isEmpty() ? "G" : repoName.substring(0, 1).toUpperCase(),
+                    16, Ui.PRIMARY, true);
             icon.setGravity(Gravity.CENTER);
-            icon.setBackground(Ui.round(this, Ui.PRIMARY_SOFT, 11));
-            icon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 38), Ui.dp(this, 38)));
+            icon.setBackground(Ui.round(this, Ui.PRIMARY_SOFT, 12));
+            icon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
             row.addView(icon);
+
             LinearLayout texts = Ui.col(this);
-            texts.addView(Ui.t(this, name, 15, Ui.TEXT, true));
+            texts.addView(Ui.t(this, repoName, 15, Ui.TEXT, true));
             TextView p = Ui.t(this, prettyPath(path), 11.5f, Ui.MUTED, false);
             p.setSingleLine(true);
             p.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
@@ -180,6 +195,7 @@ public class MainActivity extends android.app.Activity {
             tlp.leftMargin = Ui.dp(this, 11);
             row.addView(texts, tlp);
             row.addView(Ui.t(this, "\u203A", 20, 0xFFB0B6BF, false));
+
             row.setOnClickListener(v -> openRepo(path));
             row.setOnLongClickListener(v -> {
                 new AlertDialog.Builder(this)
@@ -202,14 +218,11 @@ public class MainActivity extends android.app.Activity {
         recentsBox.addView(card);
     }
 
-    private String missingText() {
-        StringBuilder sb = new StringBuilder();
-        if (!tc().installed()) sb.append("未安装 Termux；");
-        if (!tc().hasRunPermission()) sb.append("缺少命令权限；");
-        if (!tc().hasStorage()) sb.append("缺少文件访问权限；");
-        if (sb.length() == 0) sb.append("设置未完成；");
-        sb.append("点此完成一次性设置");
-        return sb.toString();
+    private String missingShort() {
+        if (!tc().installed()) return "没有找到 Termux，请先安装";
+        if (!tc().hasStorage()) return "还差：所有文件访问权限";
+        if (!tc().hasRunPermission()) return "还差：运行 Termux 命令权限";
+        return "还差：连通测试或 Termux 内部设置";
     }
 
     private void openRepo(String path) {
@@ -222,6 +235,10 @@ public class MainActivity extends android.app.Activity {
             dismissBusy();
             if (isFinishing()) return;
             if (e != null) {
+                if (e instanceof GitService.GitError && ((GitService.GitError) e).dubious) {
+                    askTrust(path);
+                    return;
+                }
                 Ui.error(this, "打不开这个仓库", Bg.msg(e));
                 return;
             }
@@ -231,6 +248,31 @@ public class MainActivity extends android.app.Activity {
             startActivity(i);
             refresh();
         });
+    }
+
+    private void askTrust(final String path) {
+        new AlertDialog.Builder(this)
+                .setTitle("需要信任这个文件夹")
+                .setMessage("这个仓库在共享存储里，Git 认为它属于其他应用，因此拒绝操作。\n\n"
+                        + "信任只会在 Termux 的 git 配置里加一条 safe.directory，不会修改代码，也不会上传任何东西。")
+                .setPositiveButton("信任并打开", (d, w) -> {
+                    showBusy("正在信任目录…");
+                    Bg.run(() -> {
+                        GitService.trustRepo(MainActivity.this, path);
+                        return null;
+                    }, (v, err) -> {
+                        dismissBusy();
+                        if (isFinishing()) return;
+                        if (err != null) {
+                            Ui.error(this, "信任失败", Bg.msg(err));
+                            return;
+                        }
+                        Ui.toast(this, "已信任，继续打开");
+                        openRepo(path);
+                    });
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     private void startPicker(String mode, int req) {
@@ -297,11 +339,10 @@ public class MainActivity extends android.app.Activity {
         });
         LinearLayout.LayoutParams lc = new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f);
         lc.rightMargin = Ui.dp(this, 8);
-        LinearLayout.LayoutParams lo = new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.topMargin = Ui.dp(this, 16);
         btns.addView(cancel, lc);
-        btns.addView(ok, lo);
+        btns.addView(ok, new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f));
         s.body.addView(btns, blp);
         s.show();
     }
@@ -412,7 +453,7 @@ public class MainActivity extends android.app.Activity {
         Window w = busy.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setLayout(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.CENTER);
             w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setDimAmount(0.35f);
@@ -458,5 +499,4 @@ public class MainActivity extends android.app.Activity {
         int i = p.lastIndexOf('/');
         return i >= 0 ? p.substring(i + 1) : p;
     }
-
 }

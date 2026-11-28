@@ -36,7 +36,6 @@ public class RepoActivity extends android.app.Activity {
     private FrameLayout contentFrame;
     private LinearLayout tabBar;
     private final TextView[] tabLabels = new TextView[4];
-    private final View[] tabDots = new View[4];
     private ProgressBar loadingBar;
     private LinearLayout busyOverlay;
     private TextView busyText;
@@ -66,11 +65,13 @@ public class RepoActivity extends android.app.Activity {
         root.setBackgroundColor(Ui.BG);
         root.addView(Ui.topbar(this, nameOf(repo), true, "更多", this::showMenu));
 
-        tabBar = Ui.row(this);
-        tabBar.setBackgroundColor(Ui.SURFACE);
+        LinearLayout tabWrap = Ui.row(this);
+        tabWrap.setBackgroundColor(Ui.BG);
+        tabWrap.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 8));
+        tabBar = Ui.segmentBar(this);
         buildTabs();
-        root.addView(tabBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 46)));
-        root.addView(Ui.divider(this));
+        tabWrap.addView(tabBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44)));
+        root.addView(tabWrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         loadingBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         loadingBar.setIndeterminate(true);
@@ -114,22 +115,10 @@ public class RepoActivity extends android.app.Activity {
         String[] names = {"状态", "历史", "分支", "远程"};
         for (int i = 0; i < 4; i++) {
             final int idx = i;
-            LinearLayout item = Ui.col(this);
-            item.setGravity(Gravity.CENTER);
-            item.setClickable(true);
-            item.setBackground(Ui.ripple(this, 0x00000000, 0));
-            TextView tv = tx(names[i], 13.5f, Ui.MUTED, false);
-            item.addView(tv);
-            View dot = new View(this);
-            dot.setBackground(Ui.round(this, Ui.PRIMARY, 1));
-            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 2.5f));
-            dlp.topMargin = Ui.dp(this, 5);
-            item.addView(dot, dlp);
-            dot.setVisibility(View.INVISIBLE);
+            TextView tv = Ui.segment(this, names[i], i == 0);
+            tv.setOnClickListener(v -> switchTab(idx));
             tabLabels[i] = tv;
-            tabDots[i] = dot;
-            item.setOnClickListener(v -> switchTab(idx));
-            tabBar.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            tabBar.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         }
         updateTabs();
     }
@@ -138,8 +127,12 @@ public class RepoActivity extends android.app.Activity {
         for (int i = 0; i < 4; i++) {
             boolean sel = i == tab;
             tabLabels[i].setTextColor(sel ? Ui.PRIMARY : Ui.MUTED);
-            tabLabels[i].setTypeface(sel ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
-            tabDots[i].setVisibility(sel ? View.VISIBLE : View.INVISIBLE);
+            tabLabels[i].setTypeface(android.graphics.Typeface.create(
+                    sel ? "sans-serif-medium" : "sans-serif", android.graphics.Typeface.NORMAL));
+            tabLabels[i].setBackground(sel
+                    ? Ui.round(this, Ui.SURFACE, 11)
+                    : Ui.round(this, 0x00000000, 11));
+            tabLabels[i].setElevation(sel ? Ui.dp(this, 1) : 0);
         }
     }
 
@@ -174,7 +167,7 @@ public class RepoActivity extends android.app.Activity {
     private void clearBusy() { busyOverlay.setVisibility(View.GONE); }
 
     private void showMenu() {
-        String[] items = {"刷新", "在 Termux 中打开", "复制仓库路径", "从最近列表移除"};
+        String[] items = {"刷新", "发布 Release", "在 Termux 中打开", "复制仓库路径", "从最近列表移除"};
         new AlertDialog.Builder(this)
                 .setTitle(nameOf(repo))
                 .setItems(items, (d, w) -> {
@@ -188,8 +181,12 @@ public class RepoActivity extends android.app.Activity {
                         else if (tab == 2) loadBranches();
                         else loadRemotes();
                     } else if (w == 1) {
-                        tc().openTermuxAt(repo);
+                        Intent i = new Intent(this, ReleaseActivity.class);
+                        i.putExtra("repo", repo);
+                        startActivity(i);
                     } else if (w == 2) {
+                        tc().openTermuxAt(repo);
+                    } else if (w == 3) {
                         Ui.copy(this, repo);
                     } else {
                         new AlertDialog.Builder(this)
@@ -278,7 +275,7 @@ public class RepoActivity extends android.app.Activity {
             if (isFinishing()) return;
             if (e != null) {
                 statusPending = false;
-                if (status == null) showStatusError(Bg.msg(e));
+                if (status == null) showStatusError(e);
                 else Ui.error(this, "刷新失败", Bg.msg(e));
                 return;
             }
@@ -299,35 +296,83 @@ public class RepoActivity extends android.app.Activity {
         });
     }
 
-    private void showStatusError(String msg) {
+    private void showStatusError(Throwable err) {
         branchBox.removeAllViews();
         LinearLayout c = card();
-        c.addView(tx("读取仓库失败", 15, Ui.DANGER, true));
-        TextView m = sub(msg);
-        m.setPadding(0, Ui.dp(this, 6), 0, 0);
-        c.addView(m);
-        TextView retry = Ui.btn(this, "重试", true);
-        retry.setOnClickListener(v -> { status = null; loadStatus(false); });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 42));
-        lp.topMargin = Ui.dp(this, 12);
-        c.addView(retry, lp);
+        if (isDubious(err)) {
+            c.addView(tx("这个文件夹需要授权", 15, Ui.WARN, true));
+            TextView m = sub("Git 认为这个仓库属于其他应用，拒绝读写。\n\n"
+                    + "点下面按钮授权一次：只会在 Termux 的 git 配置里加一条 safe.directory，不改代码，也不上传任何东西。");
+            m.setPadding(0, Ui.dp(this, 6), 0, 0);
+            c.addView(m);
+            TextView trust = Ui.btn(this, "信任并继续", true);
+            trust.setOnClickListener(v -> trustAndReload());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
+            lp.topMargin = Ui.dp(this, 12);
+            c.addView(trust, lp);
+        } else {
+            c.addView(tx("读取仓库失败", 15, Ui.DANGER, true));
+            TextView m = sub(Bg.msg(err));
+            m.setPadding(0, Ui.dp(this, 6), 0, 0);
+            c.addView(m);
+            TextView retry = Ui.btn(this, "重试", true);
+            retry.setOnClickListener(v -> { status = null; loadStatus(false); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 42));
+            lp.topMargin = Ui.dp(this, 12);
+            c.addView(retry, lp);
+        }
         branchBox.addView(c);
+    }
+
+    private boolean isDubious(Throwable e) {
+        return e instanceof GitService.GitError && ((GitService.GitError) e).dubious;
+    }
+
+    private void trustAndReload() {
+        setBusy("正在授权…");
+        Bg.run(() -> {
+            GitService.trustRepo(this, repo);
+            return null;
+        }, (v, e) -> {
+            clearBusy();
+            if (isFinishing()) return;
+            if (e != null) { Ui.error(this, "授权失败", Bg.msg(e)); return; }
+            Ui.toast(this, "已授权，重新读取");
+            status = null;
+            historyLoaded = false;
+            branchesLoaded = false;
+            remotesLoaded = false;
+            if (tab == 0) loadStatus(true);
+            else switchTab(tab);
+        });
+    }
+
+    private void showTrustDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("需要信任这个仓库")
+                .setMessage("这个仓库在共享存储里，Git 需要你授权一次。\n\n只改本机 git 配置，不改代码。")
+                .setPositiveButton("信任并继续", (d, w) -> trustAndReload())
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     private void renderBranch() {
         branchBox.removeAllViews();
         if (status == null) return;
-        LinearLayout c = card();
+        LinearLayout c = Ui.hero(this);
+        c.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
 
         LinearLayout row = Ui.row(this);
         String branchName = status.branch.isEmpty() ? "(分离 HEAD)" : status.branch;
-        TextView b = tx(branchName, 21, Ui.TEXT, true);
+        TextView b = Ui.t(this, branchName, 22, 0xFFFFFFFF, true);
         b.setSingleLine(true);
         b.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        if (status.ahead > 0) row.addView(Ui.pill(this, "\u2191 " + status.ahead, Ui.PRIMARY, Ui.PRIMARY_SOFT));
+        if (status.ahead > 0) {
+            row.addView(Ui.pill(this, "\u2191 " + status.ahead, 0xFFFFFFFF, 0x33FFFFFF));
+        }
         if (status.behind > 0) {
-            TextView behind = Ui.pill(this, "\u2193 " + status.behind, Ui.WARN, Ui.WARN_BG);
+            TextView behind = Ui.pill(this, "\u2193 " + status.behind, 0xFFFFFFFF, 0x40FFFFFF);
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             blp.leftMargin = Ui.dp(this, 6);
             row.addView(behind, blp);
@@ -339,14 +384,14 @@ public class RepoActivity extends android.app.Activity {
         else if (status.upstream.isEmpty()) subText = "没有设置上游分支，首次推送会自动设置";
         else if (status.ahead == 0 && status.behind == 0) subText = "跟踪 " + status.upstream + " · 已同步";
         else subText = "跟踪 " + status.upstream;
-        TextView st = sub(subText);
+        TextView st = Ui.t(this, subText, 12.5f, 0xCCFFFFFF, false);
         st.setPadding(0, Ui.dp(this, 5), 0, 0);
         c.addView(st);
 
         LinearLayout actions = Ui.row(this);
-        TextView pull = Ui.btn(this, "拉取", false);
-        TextView push = Ui.btn(this, "推送", status.ahead > 0);
-        TextView fetch = Ui.btn(this, "获取", false);
+        TextView pull = Ui.heroBtn(this, "拉取", false);
+        TextView push = Ui.heroBtn(this, "推送", status.ahead > 0);
+        TextView fetch = Ui.heroBtn(this, "获取", false);
         pull.setOnClickListener(v -> doPull());
         push.setOnClickListener(v -> doPush());
         fetch.setOnClickListener(v -> doFetch());
@@ -358,7 +403,7 @@ public class RepoActivity extends android.app.Activity {
         actions.addView(push, a2);
         actions.addView(fetch, new LinearLayout.LayoutParams(0, Ui.dp(this, 42), 1f));
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        alp.topMargin = Ui.dp(this, 12);
+        alp.topMargin = Ui.dp(this, 14);
         c.addView(actions, alp);
         branchBox.addView(c);
     }
@@ -370,8 +415,19 @@ public class RepoActivity extends android.app.Activity {
         unstageAllBtn.setVisibility(status.stagedCount > 0 ? View.VISIBLE : View.GONE);
         if (status.files.isEmpty()) {
             LinearLayout c = card();
-            c.addView(tx("工作区干净", 14.5f, 0xFF15803D, true));
-            c.addView(sub("没有未提交的更改。"));
+            LinearLayout r = Ui.row(this);
+            TextView icon = tx("\u2713", 18, Ui.SUCCESS, true);
+            icon.setGravity(Gravity.CENTER);
+            icon.setBackground(Ui.round(this, 0xFFE9F7EF, 18));
+            icon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36)));
+            r.addView(icon);
+            LinearLayout texts = Ui.col(this);
+            texts.addView(tx("工作区干净", 14.5f, Ui.TEXT, true));
+            texts.addView(sub("没有未提交的更改。"));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            tlp.leftMargin = Ui.dp(this, 10);
+            r.addView(texts, tlp);
+            c.addView(r);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = Ui.dp(this, 10);
             changesBox.addView(c, lp);
@@ -411,8 +467,10 @@ public class RepoActivity extends android.app.Activity {
         LinearLayout head = Ui.row(this);
         head.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 6));
         head.addView(label(title));
-        head.addView(tx(String.valueOf(files.size()), 11, Ui.MUTED, false),
-                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView count = Ui.pill(this, String.valueOf(files.size()), Ui.MUTED, Ui.FIELD);
+        LinearLayout.LayoutParams cntLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cntLp.leftMargin = Ui.dp(this, 6);
+        head.addView(count, cntLp);
         changesBox.addView(head);
 
         LinearLayout c = card();
@@ -447,7 +505,9 @@ public class RepoActivity extends android.app.Activity {
             row.addView(texts, tlp);
 
             String action = mode == 0 ? "取消" : (mode == 3 ? "标记解决" : "暂存");
-            TextView act = Ui.miniBtn(this, action, mode == 0 ? Ui.MUTED : Ui.PRIMARY);
+            TextView act = Ui.t(this, action, 11.5f, mode == 0 ? Ui.MUTED : Ui.PRIMARY, true);
+            act.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
+            act.setBackground(Ui.round(this, mode == 0 ? Ui.FIELD : Ui.PRIMARY_SOFT, 10));
             act.setOnClickListener(v -> {
                 if (m == 0) unstage(f); else stage(f);
             });
@@ -663,6 +723,7 @@ public class RepoActivity extends android.app.Activity {
             clearBusy();
             if (isFinishing()) return;
             if (e != null) {
+                if (isDubious(e)) { showTrustDialog(); return; }
                 String m = Bg.msg(e);
                 if (m.contains("Please tell me who you are") || m.contains("empty ident name") || m.contains("user.email")) {
                     m += "\n\n提示：到“设置 → Git 身份”填写名字和邮箱后再提交。";
@@ -712,7 +773,8 @@ public class RepoActivity extends android.app.Activity {
             clearBusy();
             if (isFinishing()) return;
             if (e != null) {
-                Ui.error(this, "操作失败", Bg.msg(e));
+                if (isDubious(e)) showTrustDialog();
+                else Ui.error(this, "操作失败", Bg.msg(e));
                 return;
             }
             Ui.toast(this, okMsg);
@@ -767,8 +829,8 @@ public class RepoActivity extends android.app.Activity {
         c.setPadding(0, 0, 0, 0);
         wrap.addView(c, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ListView lv = new ListView(this);
-        lv.setDivider(new ColorDrawable(Ui.BORDER));
-        lv.setDividerHeight(1);
+        lv.setDivider(null);
+        lv.setDividerHeight(0);
         lv.setSelector(new ColorDrawable(Color.TRANSPARENT));
         lv.setBackgroundColor(Ui.SURFACE);
         historyAdapter = new HistoryAdapter();
@@ -841,10 +903,13 @@ public class RepoActivity extends android.app.Activity {
         @Override
         public View getView(int i, View convert, ViewGroup parent) {
             GitService.CommitItem it = history.get(i);
+            LinearLayout line = Ui.row(RepoActivity.this);
+            line.setBackground(Ui.ripple(RepoActivity.this, 0x00000000, 0));
+            View node = Ui.graphNode(RepoActivity.this, i > 0, i < getCount() - 1);
+            line.addView(node, new LinearLayout.LayoutParams(Ui.dp(RepoActivity.this, 26), Ui.dp(RepoActivity.this, 76)));
             LinearLayout row = Ui.col(RepoActivity.this);
-            row.setPadding(Ui.dp(RepoActivity.this, 14), Ui.dp(RepoActivity.this, 11),
-                    Ui.dp(RepoActivity.this, 14), Ui.dp(RepoActivity.this, 11));
-            row.setBackground(Ui.ripple(RepoActivity.this, 0x00000000, 0));
+            row.setPadding(Ui.dp(RepoActivity.this, 2), Ui.dp(RepoActivity.this, 10),
+                    Ui.dp(RepoActivity.this, 14), Ui.dp(RepoActivity.this, 10));
             TextView s = tx(it.subject, 14.5f, Ui.TEXT, true);
             s.setMaxLines(2);
             s.setEllipsize(TextUtils.TruncateAt.END);
@@ -860,7 +925,8 @@ public class RepoActivity extends android.app.Activity {
             TextView meta = sub(it.author + "  ·  " + it.date + "  ·  " + it.shortHash);
             meta.setPadding(0, Ui.dp(RepoActivity.this, 4), 0, 0);
             row.addView(meta);
-            return row;
+            line.addView(row, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            return line;
         }
     }
 
@@ -1027,7 +1093,11 @@ public class RepoActivity extends android.app.Activity {
         Bg.run(task, (v, e) -> {
             clearBusy();
             if (isFinishing()) return;
-            if (e != null) { Ui.error(this, "操作失败", Bg.msg(e)); return; }
+            if (e != null) {
+                if (isDubious(e)) showTrustDialog();
+                else Ui.error(this, "操作失败", Bg.msg(e));
+                return;
+            }
             Ui.toast(this, okMsg);
             status = null;
             historyLoaded = false;
