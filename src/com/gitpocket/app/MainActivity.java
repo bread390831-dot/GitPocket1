@@ -24,7 +24,7 @@ public class MainActivity extends android.app.Activity {
     private static final int REQ_CLONE_DIR = 101;
     private static final int REQ_CREATE_DIR = 102;
 
-    private LinearLayout heroBox, ghBox, recentsBox;
+    private LinearLayout heroBox, accountsBox, recentsBox;
     private Dialog busy;
     private EditText pendingField;
 
@@ -33,10 +33,20 @@ public class MainActivity extends android.app.Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (!Prefs.onboarded(this)) {
+            if (Prefs.setupSeen(this) || Prefs.termuxOkAt(this) > 0) {
+                Prefs.setOnboarded(this);
+            } else {
+                startActivity(new Intent(this, GuideActivity.class));
+                finish();
+                return;
+            }
+        }
         LinearLayout root = Ui.col(this);
         root.setBackgroundColor(Ui.BG);
-        root.addView(Ui.topbar(this, "Git 口袋", false, "设置", () ->
-                startActivity(new Intent(this, SettingsActivity.class))));
+        root.addView(Ui.topbar2(this, "Git 口袋", false,
+                "设置", () -> startActivity(new Intent(this, SettingsActivity.class)),
+                "\u25CE", () -> startActivity(new Intent(this, MonitorActivity.class))));
 
         ScrollView scroll = Ui.scroll(this);
         LinearLayout content = Ui.col(this);
@@ -47,29 +57,25 @@ public class MainActivity extends android.app.Activity {
 
         heroBox = Ui.col(this);
         content.addView(heroBox);
-        ghBox = Ui.col(this);
-        content.addView(ghBox);
+        content.addView(Ui.sectionHeader(this, "账号", "管理", () -> startActivity(new Intent(this, SettingsActivity.class))));
+        accountsBox = Ui.col(this);
+        content.addView(accountsBox);
 
         content.addView(Ui.sectionHeader(this, "最近仓库", "新建", this::showCreateSheet));
         recentsBox = Ui.col(this);
         content.addView(recentsBox);
 
-        TextView footer = Ui.t(this, "v0.3.0 · 图形界面在这里，git 命令在 Termux 里", 11f, 0xFFA5AFA9, false);
+        TextView footer = Ui.t(this, "v" + version() + " · 图形界面在这里，git 命令在 Termux 里", 11f, 0xFFA5AFA9, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, Ui.dp(this, 26), 0, 0);
         content.addView(footer);
 
         refresh();
-
-        if (!Prefs.setupSeen(this) && !tc().ready()) {
-            Prefs.setSetupSeen(this);
-            startActivity(new Intent(this, SetupActivity.class));
-        }
     }
 
     private void refresh() {
         renderHero();
-        renderGitHub();
+        renderAccounts();
         renderRecents();
     }
 
@@ -121,35 +127,75 @@ public class MainActivity extends android.app.Activity {
         heroBox.addView(hero);
     }
 
-    private void renderGitHub() {
-        ghBox.removeAllViews();
-        boolean gh = !Prefs.ghToken(this).isEmpty();
+    private void renderAccounts() {
+        accountsBox.removeAllViews();
+        accountsBox.addView(accountCard("github"));
+        accountsBox.addView(accountCard("gitee"));
+
+        LinearLayout collab = Ui.card(this);
+        collab.setBackground(Ui.ripple(this, Ui.SURFACE, 18));
+        collab.setClickable(true);
+        collab.setOnClickListener(v -> startActivity(new Intent(this, CollaborateActivity.class)));
+        LinearLayout row = Ui.row(this);
+        TextView icon = Ui.t(this, "\u2442", 20, Ui.PRIMARY, true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(Ui.round(this, Ui.PRIMARY_SOFT, 12));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42)));
+        row.addView(icon);
+        LinearLayout texts = Ui.col(this);
+        texts.addView(Ui.t(this, "协作与 Fork", 15, Ui.TEXT, true));
+        texts.addView(Ui.sub(this, "查他人仓库 · 同步上游 · 管理合作者"));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = Ui.dp(this, 12);
+        row.addView(texts, tlp);
+        row.addView(Ui.t(this, "\u203A", 20, 0xFFB0B6BF, false));
+        collab.addView(row);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = Ui.dp(this, 10);
+        accountsBox.addView(collab, clp);
+    }
+
+    private LinearLayout accountCard(String platform) {
+        boolean gitee = "gitee".equals(platform);
+        boolean logged = !Prefs.tokenFor(this, platform).isEmpty();
+        String login = gitee ? Prefs.giteeLogin(this) : Prefs.ghLogin(this);
+        String name = gitee ? Prefs.giteeName(this) : Prefs.ghName(this);
+
         LinearLayout card = Ui.card(this);
         card.setClickable(true);
         card.setBackground(Ui.ripple(this, Ui.SURFACE, 18));
-        card.setOnClickListener(v -> startActivity(new Intent(this, GitHubActivity.class)));
+        card.setOnClickListener(v -> startActivity(new Intent(this,
+                gitee ? GiteeActivity.class : GitHubActivity.class)));
         LinearLayout row = Ui.row(this);
-        row.addView(Ui.avatar(this, gh ? Prefs.ghLogin(this) : "G", 42));
+        row.addView(Ui.avatar(this, logged ? login : (gitee ? "Gitee" : "G"), 42));
 
         LinearLayout texts = Ui.col(this);
-        String title = gh
-                ? (Prefs.ghName(this).isEmpty() ? Prefs.ghLogin(this) : Prefs.ghName(this))
-                : "接入 GitHub 账号";
+        String title = logged ? (name == null || name.isEmpty() ? login : name) : "接入 " + (gitee ? "Gitee" : "GitHub") + " 账号";
         texts.addView(Ui.t(this, title, 15, Ui.TEXT, true));
-        texts.addView(Ui.sub(this, gh ? "@" + Prefs.ghLogin(this) : "登录后克隆私有仓库、推送代码"));
+        texts.addView(Ui.sub(this, logged ? "@" + login : (gitee ? "国内访问更稳定，支持私有仓库" : "登录后克隆私有仓库、推送代码")));
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = Ui.dp(this, 12);
         row.addView(texts, tlp);
 
-        TextView action = Ui.pill(this, gh ? "已连接" : "连接",
-                gh ? Ui.SUCCESS : Ui.PRIMARY,
-                gh ? 0xFFE9F7EF : Ui.PRIMARY_SOFT);
+        TextView action = Ui.pill(this, logged ? "已连接" : "连接",
+                logged ? Ui.SUCCESS : Ui.PRIMARY,
+                logged ? 0xFFE9F7EF : Ui.PRIMARY_SOFT);
         row.addView(action);
         card.addView(row);
 
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.topMargin = Ui.dp(this, 14);
-        ghBox.addView(card, clp);
+        clp.topMargin = Ui.dp(this, 10);
+        card.setLayoutParams(clp);
+        return card;
+    }
+
+    private String version() {
+        try {
+            String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return v == null || v.isEmpty() ? "1.0.0" : v;
+        } catch (Exception e) {
+            return "1.0.0";
+        }
     }
 
     private void renderRecents() {

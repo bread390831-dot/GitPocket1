@@ -1,0 +1,424 @@
+package com.gitpocket.app;
+
+import android.app.AlertDialog;
+import android.app.Dialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Gitee 账号、仓库列表与克隆。 */
+public class GiteeActivity extends android.app.Activity {
+    private static final int REQ_DIR = 200;
+    private static final String TOKEN_URL = "https://gitee.com/profile/personal_access_tokens";
+
+    private LinearLayout content;
+    private Dialog busy;
+    private EditText pendingField;
+    private EditText tokenInput;
+    private boolean loadingRepos;
+    private List<Repo> repos = new ArrayList<>();
+
+    private static class Repo {
+        String name, fullName, desc, updated, language;
+        boolean priv;
+    }
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        LinearLayout root = Ui.col(this);
+        root.setBackgroundColor(Ui.BG);
+        root.addView(Ui.topbar(this, "Gitee", true, null, null));
+
+        ScrollView scroll = Ui.scroll(this);
+        content = Ui.col(this);
+        content.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 30));
+        scroll.addView(content, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(root);
+
+        render();
+        if (!Prefs.giteeToken(this).isEmpty()) loadRepos();
+    }
+
+    private boolean logged() { return !Prefs.giteeToken(this).isEmpty(); }
+
+    private void render() {
+        content.removeAllViews();
+        if (!logged()) renderLogin();
+        else renderAccount();
+    }
+
+    private void renderLogin() {
+        LinearLayout hero = Ui.hero(this);
+        hero.addView(Ui.heroChip(this, "\u25CF  GITEE"));
+        TextView ht = Ui.t(this, "连接 Gitee", 22, Color.WHITE, true);
+        ht.setPadding(0, Ui.dp(this, 10), 0, 0);
+        hero.addView(ht);
+        TextView hs = Ui.t(this, "用私人令牌登录，克隆私有仓库、推送代码", 12, 0xCCFFFFFF, false);
+        hs.setPadding(0, Ui.dp(this, 4), 0, 0);
+        hero.addView(hs);
+        content.addView(hero);
+
+        LinearLayout step1 = Ui.card(this);
+        step1.addView(Ui.t(this, "1. 创建私人令牌", 14.5f, Ui.TEXT, true));
+        TextView s1 = Ui.sub(this, "在 Gitee 网页里生成令牌，勾选 projects（仓库读写）权限。创建后复制令牌。");
+        s1.setPadding(0, Ui.dp(this, 6), 0, 0);
+        step1.addView(s1);
+        TextView open = Ui.btn(this, "打开令牌创建页", false);
+        open.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(TOKEN_URL)));
+            } catch (Exception e) {
+                Ui.copy(this, TOKEN_URL);
+                Ui.toast(this, "已复制链接");
+            }
+        });
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 42));
+        olp.topMargin = Ui.dp(this, 10);
+        step1.addView(open, olp);
+        addTop(step1, 12);
+
+        LinearLayout step2 = Ui.card(this);
+        step2.addView(Ui.t(this, "2. 粘贴令牌", 14.5f, Ui.TEXT, true));
+        tokenInput = Ui.input(this, "Gitee 私人令牌");
+        tokenInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = Ui.dp(this, 8);
+        step2.addView(tokenInput, tlp);
+        TextView login = Ui.btn(this, "登录并保存", true);
+        login.setOnClickListener(v -> doLogin());
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
+        llp.topMargin = Ui.dp(this, 10);
+        step2.addView(login, llp);
+        addTop(step2, 12);
+
+        LinearLayout note = Ui.card(this);
+        note.setBackground(Ui.round(this, 0xFFFFF6E8, 16));
+        note.addView(Ui.t(this, "关于安全", 13.5f, Ui.WARN, true));
+        TextView n = Ui.sub(this, "令牌保存在应用私有目录，并写入 Termux 的 ~/.git-credentials（git 标准做法，明文保存）。请勿在共用手机上登录。");
+        n.setPadding(0, Ui.dp(this, 5), 0, 0);
+        note.addView(n);
+        addTop(note, 12);
+    }
+
+    private void renderAccount() {
+        String login = Prefs.giteeLogin(this);
+        String name = Prefs.giteeName(this);
+
+        LinearLayout acc = Ui.card(this);
+        LinearLayout row = Ui.row(this);
+        row.addView(Ui.avatar(this, login, 44));
+        LinearLayout texts = Ui.col(this);
+        texts.addView(Ui.t(this, name.isEmpty() ? login : name, 16, Ui.TEXT, true));
+        texts.addView(Ui.sub(this, "@" + login));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = Ui.dp(this, 12);
+        row.addView(texts, tlp);
+        TextView out = Ui.miniBtn(this, "退出", Ui.DANGER);
+        out.setOnClickListener(v -> confirmLogout());
+        row.addView(out);
+        acc.addView(row);
+
+        TextView sync = Ui.miniBtn(this, "把凭据同步到 Termux", Ui.PRIMARY);
+        sync.setOnClickListener(v -> syncCredential());
+        acc.addView(sync);
+        TextView hint = Ui.sub(this, TermuxClient.get(this).ready()
+                ? "推送和拉取会自动使用已保存的凭据。"
+                : "Termux 还没连接，凭据尚未写入。连接后点上方按钮同步。");
+        hint.setPadding(0, Ui.dp(this, 6), 0, 0);
+        acc.addView(hint);
+        content.addView(acc);
+
+        LinearLayout head = Ui.row(this);
+        head.setPadding(0, Ui.dp(this, 20), 0, Ui.dp(this, 7));
+        head.addView(Ui.label(this, "你的 Gitee 仓库"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView refresh = Ui.miniBtn(this, "刷新", Ui.PRIMARY);
+        refresh.setOnClickListener(v -> loadRepos());
+        head.addView(refresh);
+        content.addView(head);
+
+        if (loadingRepos && repos.isEmpty()) {
+            LinearLayout c = Ui.card(this);
+            c.setGravity(Gravity.CENTER);
+            ProgressBar pb = new ProgressBar(this);
+            pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.PRIMARY));
+            c.addView(pb, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
+            content.addView(c);
+            return;
+        }
+        if (repos.isEmpty()) {
+            LinearLayout c = Ui.card(this);
+            c.addView(Ui.sub(this, "没有拉到仓库。请点“刷新”，或检查令牌是否有 projects 权限。"));
+            content.addView(c);
+            return;
+        }
+        LinearLayout list = Ui.card(this);
+        list.setPadding(0, 0, 0, 0);
+        for (int i = 0; i < repos.size(); i++) {
+            final Repo r = repos.get(i);
+            LinearLayout item = Ui.col(this);
+            item.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
+            item.setBackground(Ui.ripple(this, 0x00000000, 0));
+            LinearLayout nr = Ui.row(this);
+            nr.addView(Ui.t(this, r.name, 14.5f, Ui.TEXT, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (r.priv) nr.addView(Ui.pill(this, "私有", 0xFFB45309, Ui.WARN_BG));
+            item.addView(nr);
+            if (r.desc != null && !r.desc.trim().isEmpty()) {
+                TextView dd = Ui.t(this, r.desc.trim(), 12, Ui.MUTED, false);
+                dd.setMaxLines(2);
+                dd.setEllipsize(TextUtils.TruncateAt.END);
+                dd.setPadding(0, Ui.dp(this, 3), 0, 0);
+                item.addView(dd);
+            }
+            String meta = r.updated;
+            if (r.language != null && !r.language.isEmpty()) meta = r.language + "  ·  " + meta;
+            TextView mm = Ui.t(this, meta, 11, 0xFF9AA1AB, false);
+            mm.setPadding(0, Ui.dp(this, 3), 0, 0);
+            item.addView(mm);
+            item.setOnClickListener(v -> cloneSheet(r));
+            list.addView(item);
+            if (i < repos.size() - 1) {
+                View div = Ui.divider(this);
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 0.7f));
+                dlp.leftMargin = Ui.dp(this, 14);
+                list.addView(div, dlp);
+            }
+        }
+        content.addView(list);
+    }
+
+    private void doLogin() {
+        final String token = tokenInput == null ? "" : tokenInput.getText().toString().trim();
+        if (token.isEmpty()) { Ui.toast(this, "请先粘贴令牌"); return; }
+        setBusy("正在验证令牌…");
+        Bg.run(() -> {
+            JSONObject u = GiteeApi.user(token);
+            String login = u.optString("login");
+            String name = u.optString("name", "");
+            String avatar = u.optString("avatar_url", "");
+            String email = u.optString("email", "");
+            if (email.isEmpty()) email = login + "@gitee.com";
+            Prefs.setGitee(this, login, name, avatar, token);
+            String warn = null;
+            try {
+                GitService.saveGiteeCredential(this, login, token);
+            } catch (Exception e) {
+                warn = Bg.msg(e);
+            }
+            try {
+                if (TermuxClient.get(this).ready()) {
+                    String[] ids = GitService.identity(this);
+                    if (ids[0].isEmpty() || ids[1].isEmpty()) {
+                        GitService.setIdentity(this, ids[0].isEmpty() ? (name.isEmpty() ? login : name) : ids[0],
+                                ids[1].isEmpty() ? email : ids[1]);
+                    }
+                }
+            } catch (Exception ignored) {}
+            return new String[]{login, warn};
+        }, (r, e) -> {
+            clearBusy();
+            if (isFinishing()) return;
+            if (e != null) { Ui.error(this, "登录失败", Bg.msg(e)); return; }
+            Ui.toast(this, "已登录 @" + r[0]);
+            if (r[1] != null && !r[1].isEmpty()) {
+                Ui.alert(this, "已登录，但凭据未写入 Termux", r[1]);
+            }
+            render();
+            loadRepos();
+        });
+    }
+
+    private void syncCredential() {
+        String login = Prefs.giteeLogin(this);
+        String token = Prefs.giteeToken(this);
+        if (token.isEmpty()) return;
+        setBusy("正在写入 Termux…");
+        Bg.run(() -> {
+            GitService.saveGiteeCredential(this, login, token);
+            return null;
+        }, (v, e) -> {
+            clearBusy();
+            if (e != null) { Ui.error(this, "写入失败", Bg.msg(e)); return; }
+            Ui.toast(this, "已写入 Termux 凭据");
+            renderAccount();
+        });
+    }
+
+    private void confirmLogout() {
+        new AlertDialog.Builder(this)
+                .setTitle("退出 Gitee？")
+                .setMessage("会清除应用里保存的令牌，并删除 Termux 中 gitee.com 的凭据。")
+                .setPositiveButton("退出", (d, w) -> doLogout())
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void doLogout() {
+        Prefs.clearGitee(this);
+        repos.clear();
+        Bg.run(() -> {
+            GitService.clearGiteeCredential(this);
+            return null;
+        }, (v, e) -> {});
+        render();
+        Ui.toast(this, "已退出");
+    }
+
+    private void loadRepos() {
+        if (!logged() || loadingRepos) return;
+        loadingRepos = true;
+        render();
+        String token = Prefs.giteeToken(this);
+        Bg.run(() -> GiteeApi.repos(token), (arr, e) -> {
+            loadingRepos = false;
+            if (isFinishing()) return;
+            if (e != null) {
+                render();
+                Ui.error(this, "读取仓库失败", Bg.msg(e));
+                return;
+            }
+            List<Repo> list = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                Repo r = new Repo();
+                r.name = o.optString("name");
+                r.fullName = o.optString("full_name");
+                r.desc = o.optString("description", "");
+                r.priv = o.optBoolean("private");
+                r.language = o.optString("language", "");
+                String up = o.optString("updated_at", "");
+                r.updated = up.length() >= 10 ? "更新于 " + up.substring(0, 10) : "";
+                list.add(r);
+            }
+            repos = list;
+            render();
+        });
+    }
+
+    private void cloneSheet(final Repo r) {
+        Ui.Sheet s = Ui.sheet(this, "克隆 " + r.name);
+        s.body.addView(Ui.label(this, "保存到"));
+        final EditText dest = Ui.input(this, "父目录");
+        dest.setText(TermuxClient.TERMUX_HOME);
+        s.body.addView(dest);
+        TextView choose = Ui.miniBtn(this, "选择目录…", Ui.PRIMARY);
+        choose.setOnClickListener(v -> {
+            pendingField = dest;
+            Intent i = new Intent(this, BrowserActivity.class);
+            i.putExtra("path", dest.getText().toString());
+            i.putExtra("mode", "parent");
+            startActivityForResult(i, REQ_DIR);
+        });
+        s.body.addView(choose);
+
+        TextView tip = Ui.sub(this, "地址：https://gitee.com/" + r.fullName + ".git");
+        tip.setPadding(0, Ui.dp(this, 10), 0, 0);
+        s.body.addView(tip);
+
+        LinearLayout btns = Ui.row(this);
+        TextView cancel = Ui.btn(this, "取消", false);
+        TextView ok = Ui.btn(this, "克隆", true);
+        cancel.setOnClickListener(v -> s.dismiss());
+        ok.setOnClickListener(v -> {
+            String parent = dest.getText().toString().trim();
+            if (parent.isEmpty()) { Ui.toast(this, "请选择保存位置"); return; }
+            String target = parent.endsWith("/") ? parent + r.name : parent + "/" + r.name;
+            s.dismiss();
+            doClone(r, target);
+        });
+        LinearLayout.LayoutParams lc = new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f);
+        lc.rightMargin = Ui.dp(this, 8);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = Ui.dp(this, 14);
+        btns.addView(cancel, lc);
+        btns.addView(ok, new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f));
+        s.body.addView(btns, blp);
+        s.show();
+    }
+
+    private void doClone(final Repo r, final String target) {
+        setBusy("正在克隆 " + r.name + "…");
+        Bg.run(() -> {
+            GitService.cloneRepo(this, "https://gitee.com/" + r.fullName + ".git", target);
+            return null;
+        }, (v, e) -> {
+            clearBusy();
+            if (isFinishing()) return;
+            if (e != null) { Ui.error(this, "克隆失败", Bg.msg(e)); return; }
+            Prefs.addRecent(this, target, r.name);
+            Ui.toast(this, "克隆完成");
+            Intent i = new Intent(this, RepoActivity.class);
+            i.putExtra("repo", target);
+            startActivity(i);
+            finish();
+        });
+    }
+
+    private void addTop(View v, int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, topDp);
+        content.addView(v, lp);
+    }
+
+    private void setBusy(String text) {
+        clearBusy();
+        LinearLayout box = Ui.row(this);
+        box.setBackground(Ui.round(this, Ui.SURFACE, 16));
+        box.setPadding(Ui.dp(this, 18), Ui.dp(this, 15), Ui.dp(this, 18), Ui.dp(this, 15));
+        ProgressBar pb = new ProgressBar(this);
+        pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.PRIMARY));
+        box.addView(pb, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
+        TextView t = Ui.t(this, text, 13.5f, Ui.TEXT, false);
+        t.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        box.addView(t);
+        busy = new Dialog(this);
+        busy.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        busy.setContentView(box);
+        busy.setCancelable(false);
+        Window w = busy.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.CENTER);
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setDimAmount(0.35f);
+        }
+        busy.show();
+    }
+
+    private void clearBusy() {
+        if (busy != null && busy.isShowing()) busy.dismiss();
+        busy = null;
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res == RESULT_OK && data != null && pendingField != null) {
+            String p = data.getStringExtra("path");
+            if (p != null) pendingField.setText(p);
+        }
+        pendingField = null;
+    }
+}

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gitpocket.app"
-    android:versionCode="3"
-    android:versionName="0.3.0">
+    android:versionCode="10"
+    android:versionName="1.0.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -14,6 +14,7 @@
 
     <queries>
         <package android:name="com.termux" />
+        <package android:name="com.github.android" />
     </queries>
 
     <application
@@ -24,13 +25,26 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".SplashActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
+        <activity android:name=".MainActivity" android:exported="false" />
+        <activity android:name=".GuideActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".MonitorActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".CollaborateActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".GitignoreActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ReleaseEditActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".GiteeActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SetupActivity" android:exported="false" />
         <activity android:name=".RepoActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize" />

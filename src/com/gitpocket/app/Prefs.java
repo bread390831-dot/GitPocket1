@@ -91,4 +91,44 @@ public final class Prefs {
 
     public static boolean setupSeen(Context c) { return sp(c).getBoolean("setup_seen", false); }
     public static void setSetupSeen(Context c) { sp(c).edit().putBoolean("setup_seen", true).apply(); }
+
+    // ---------------- Gitee ----------------
+
+    public static String giteeLogin(Context c) { return sp(c).getString("gitee_login", ""); }
+    public static String giteeName(Context c) { return sp(c).getString("gitee_name", ""); }
+    public static String giteeAvatar(Context c) { return sp(c).getString("gitee_avatar", ""); }
+    public static String giteeToken(Context c) { return sp(c).getString("gitee_token", ""); }
+
+    public static void setGitee(Context c, String login, String name, String avatar, String token) {
+        sp(c).edit()
+                .putString("gitee_login", login == null ? "" : login)
+                .putString("gitee_name", name == null ? "" : name)
+                .putString("gitee_avatar", avatar == null ? "" : avatar)
+                .putString("gitee_token", token == null ? "" : token)
+                .apply();
+    }
+
+    public static void clearGitee(Context c) {
+        sp(c).edit().remove("gitee_login").remove("gitee_name")
+                .remove("gitee_avatar").remove("gitee_token").apply();
+    }
+
+    public static String tokenFor(Context c, String platform) {
+        return "gitee".equals(platform) ? giteeToken(c) : ghToken(c);
+    }
+
+    public static boolean loggedIn(Context c, String platform) {
+        return !tokenFor(c, platform).isEmpty();
+    }
+
+    // ---------------- 1.0 引导与监控台 ----------------
+
+    public static boolean onboarded(Context c) { return sp(c).getBoolean("onboarded", false); }
+    public static void setOnboarded(Context c) { sp(c).edit().putBoolean("onboarded", true).apply(); }
+
+    /** 监控台外观：0 白底黑字，1 黑底绿字，2 米色。 */
+    public static int consoleTheme(Context c) { return sp(c).getInt("console_theme", 0); }
+    public static void setConsoleTheme(Context c, int v) { sp(c).edit().putInt("console_theme", v).apply(); }
+    public static int consoleTextSize(Context c) { return sp(c).getInt("console_text_size", 13); }
+    public static void setConsoleTextSize(Context c, int v) { sp(c).edit().putInt("console_text_size", v).apply(); }
 }

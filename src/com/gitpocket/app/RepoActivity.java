@@ -167,7 +167,8 @@ public class RepoActivity extends android.app.Activity {
     private void clearBusy() { busyOverlay.setVisibility(View.GONE); }
 
     private void showMenu() {
-        String[] items = {"刷新", "发布 Release", "在 Termux 中打开", "复制仓库路径", "从最近列表移除"};
+        String[] items = {"刷新", "Release 管理", "协作与 Fork", ".gitignore 忽略文件",
+                "在 Termux 中打开", "打开监控台", "复制仓库路径", "从最近列表移除"};
         new AlertDialog.Builder(this)
                 .setTitle(nameOf(repo))
                 .setItems(items, (d, w) -> {
@@ -185,8 +186,20 @@ public class RepoActivity extends android.app.Activity {
                         i.putExtra("repo", repo);
                         startActivity(i);
                     } else if (w == 2) {
-                        tc().openTermuxAt(repo);
+                        Intent i = new Intent(this, CollaborateActivity.class);
+                        i.putExtra("repo", repo);
+                        startActivity(i);
                     } else if (w == 3) {
+                        Intent i = new Intent(this, GitignoreActivity.class);
+                        i.putExtra("repo", repo);
+                        startActivity(i);
+                    } else if (w == 4) {
+                        tc().openTermuxAt(repo);
+                    } else if (w == 5) {
+                        Intent i = new Intent(this, MonitorActivity.class);
+                        i.putExtra("repo", repo);
+                        startActivity(i);
+                    } else if (w == 6) {
                         Ui.copy(this, repo);
                     } else {
                         new AlertDialog.Builder(this)
@@ -566,6 +579,7 @@ public class RepoActivity extends android.app.Activity {
             items.add("使用对方版本");
             items.add("标记为已解决");
         }
+        if (!conflicted) items.add("加入 .gitignore");
         items.add("复制路径");
         new AlertDialog.Builder(this)
                 .setTitle(f.path)
@@ -578,6 +592,12 @@ public class RepoActivity extends android.app.Activity {
                     else if (s.equals("使用我的版本")) confirmResolve(f, true);
                     else if (s.equals("使用对方版本")) confirmResolve(f, false);
                     else if (s.equals("标记为已解决")) stage(f);
+                    else if (s.equals("加入 .gitignore")) {
+                        Intent i = new Intent(this, GitignoreActivity.class);
+                        i.putExtra("repo", repo);
+                        i.putExtra("addPath", f.path);
+                        startActivity(i);
+                    }
                     else if (s.equals("复制路径")) Ui.copy(this, f.path);
                     else if (s.equals("丢弃工作区更改")) confirmDiscard(f);
                     else if (s.equals("删除这个未跟踪文件")) confirmDelete(f);
@@ -906,7 +926,7 @@ public class RepoActivity extends android.app.Activity {
             LinearLayout line = Ui.row(RepoActivity.this);
             line.setBackground(Ui.ripple(RepoActivity.this, 0x00000000, 0));
             View node = Ui.graphNode(RepoActivity.this, i > 0, i < getCount() - 1);
-            line.addView(node, new LinearLayout.LayoutParams(Ui.dp(RepoActivity.this, 26), Ui.dp(RepoActivity.this, 76)));
+            line.addView(node, new LinearLayout.LayoutParams(Ui.dp(RepoActivity.this, 26), Ui.dp(RepoActivity.this, 88)));
             LinearLayout row = Ui.col(RepoActivity.this);
             row.setPadding(Ui.dp(RepoActivity.this, 2), Ui.dp(RepoActivity.this, 10),
                     Ui.dp(RepoActivity.this, 14), Ui.dp(RepoActivity.this, 10));
@@ -1140,6 +1160,37 @@ public class RepoActivity extends android.app.Activity {
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         glp.topMargin = Ui.dp(this, 18);
         c.addView(ghCard, glp);
+
+        LinearLayout giteeCard = Ui.card(this);
+        giteeCard.setClickable(true);
+        giteeCard.setOnClickListener(v -> startActivity(new Intent(this, GiteeActivity.class)));
+        LinearLayout gtr = Ui.row(this);
+        gtr.addView(Ui.t(this, "Gitee", 15, Ui.TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        gtr.addView(Ui.miniBtn(this, "账号与克隆", Ui.PRIMARY));
+        giteeCard.addView(gtr);
+        TextView gts = sub(Prefs.giteeToken(this).isEmpty()
+                ? "还没有登录。Gitee 在国内访问更稳定，支持私有仓库。"
+                : "已登录 @" + Prefs.giteeLogin(this));
+        gts.setPadding(0, Ui.dp(this, 6), 0, 0);
+        giteeCard.addView(gts);
+        LinearLayout.LayoutParams gtlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gtlp.topMargin = Ui.dp(this, 10);
+        c.addView(giteeCard, gtlp);
+
+        LinearLayout collabCard = Ui.card(this);
+        collabCard.setClickable(true);
+        collabCard.setOnClickListener(v -> {
+            Intent i = new Intent(this, CollaborateActivity.class);
+            i.putExtra("repo", repo);
+            startActivity(i);
+        });
+        collabCard.addView(tx("协作与 Fork", 14.5f, Ui.TEXT, true));
+        TextView cs = sub("查看上游、同步 Fork、添加合作者");
+        cs.setPadding(0, Ui.dp(this, 5), 0, 0);
+        collabCard.addView(cs);
+        LinearLayout.LayoutParams cclp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cclp.topMargin = Ui.dp(this, 10);
+        c.addView(collabCard, cclp);
 
         TextView fetch = Ui.btn(this, "获取全部远程更新", false);
         fetch.setOnClickListener(v -> doNotifyFetch());

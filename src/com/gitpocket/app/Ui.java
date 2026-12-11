@@ -255,6 +255,13 @@ public final class Ui {
     }
 
     public static LinearLayout topbar(Activity a, String title, boolean back, String action, Runnable onAction) {
+        return topbar2(a, title, back, action, onAction, null, null);
+    }
+
+    /** 顶部栏，可放两个右侧操作。 */
+    public static LinearLayout topbar2(Activity a, String title, boolean back,
+                                       String action, Runnable onAction,
+                                       String action2, Runnable onAction2) {
         LinearLayout bar = row(a);
         bar.setBackgroundColor(SURFACE);
         bar.setPadding(dp(a, back ? 10 : 16), 0, dp(a, 12), 0);
@@ -281,6 +288,18 @@ public final class Ui {
                 if (onAction != null) onAction.run();
             });
             bar.addView(act);
+        }
+        if (action2 != null) {
+            TextView act2 = t(a, action2, 17, PRIMARY, true);
+            act2.setGravity(Gravity.CENTER);
+            act2.setLayoutParams(new LinearLayout.LayoutParams(dp(a, 38), dp(a, 38)));
+            act2.setBackground(ripple(a, PRIMARY_SOFT, 19));
+            act2.setOnClickListener(v -> {
+                if (onAction2 != null) onAction2.run();
+            });
+            LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(dp(a, 38), dp(a, 38));
+            l2.leftMargin = dp(a, 6);
+            bar.addView(act2, l2);
         }
         LinearLayout wrap = col(a);
         wrap.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

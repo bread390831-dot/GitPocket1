@@ -1,48 +1,35 @@
 package com.gitpocket.app;
 
-import android.app.Dialog;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Environment;
-import android.os.Environment;
-import android.provider.OpenableColumns;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.util.Locale;
-
-/** 把一个 APK 作为 GitHub Release 附件发布。 */
+/** Release 管理：列出、创建、编辑、删除 GitHub / Gitee Release，并支持新建 tag。 */
 public class ReleaseActivity extends android.app.Activity {
-    private static final int REQ_APK = 300;
-
-    private String repo, token, owner, repoName;
-    private String originError;
-    private boolean originLoading, originLoaded;
-    private String lastToken;
+    private String repo;
+    private RepoUrl origin;
+    private String loadError;
+    private boolean originLoading;
+    private JSONArray releases;
+    private boolean releasesLoading;
+    private String releasesError;
 
     private LinearLayout content;
-    private EditText tagInput, titleInput, notesInput;
-    private TextView repoLine, apkInfo;
-    private File apkFile;
-    private String apkName;
-    private long apkSize;
-    private Dialog busy;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -52,147 +39,182 @@ public class ReleaseActivity extends android.app.Activity {
 
         LinearLayout root = Ui.col(this);
         root.setBackgroundColor(Ui.BG);
-        root.addView(Ui.topbar(this, "发布 Release", true, null, null));
+        root.addView(Ui.topbar(this, "Release 管理", true, null, null));
         ScrollView scroll = Ui.scroll(this);
         content = Ui.col(this);
-        content.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 30));
+        content.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 34));
         scroll.addView(content, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
 
-        lastToken = Prefs.ghToken(this);
-        autoDetectApk();
         render();
+        loadOrigin();
     }
 
     private void render() {
         content.removeAllViews();
-        token = Prefs.ghToken(this);
-
         LinearLayout hero = Ui.hero(this);
-        TextView kicker = Ui.t(this, "GITHUB RELEASE", 10, 0xCCFFFFFF, true);
-        kicker.setLetterSpacing(0.22f);
-        hero.addView(kicker);
-        TextView h = Ui.t(this, "把 APK 发布到仓库", 21, Color.WHITE, true);
-        h.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 2));
-        hero.addView(h);
-        TextView hs = Ui.t(this, "创建 tag + Release，并上传 APK 附件", 12, 0xD9FFFFFF, false);
+        hero.addView(Ui.heroChip(this, "\u25CF  RELEASE"));
+        TextView ht = Ui.t(this, "版本与标签", 21, Color.WHITE, true);
+        ht.setPadding(0, Ui.dp(this, 10), 0, 0);
+        hero.addView(ht);
+        TextView hs = Ui.t(this, "新建 Release、修改说明、删除旧版本，也可以只创建一个 tag。", 12, 0xCCFFFFFF, false);
+        hs.setPadding(0, Ui.dp(this, 4), 0, 0);
         hero.addView(hs);
         content.addView(hero);
 
-        if (token.isEmpty()) {
-            LinearLayout card = Ui.card(this);
-            card.addView(Ui.t(this, "先登录 GitHub", 15, Ui.TEXT, true));
-            TextView d = Ui.sub(this, "发布 Release 需要 GitHub 账号。登录后回到这个页面即可。");
-            d.setPadding(0, Ui.dp(this, 6), 0, 0);
-            card.addView(d);
-            TextView go = Ui.btn(this, "去登录", true);
-            go.setOnClickListener(v -> startActivity(new Intent(this, GitHubActivity.class)));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 46));
-            lp.topMargin = Ui.dp(this, 12);
-            card.addView(go, lp);
-            addTop(card, 14);
-            return;
-        }
-
-        if (!originLoaded && !originLoading) loadOrigin();
-
         if (originLoading) {
-            LinearLayout card = Ui.card(this);
-            card.setGravity(Gravity.CENTER);
+            LinearLayout c = Ui.card(this);
+            c.setGravity(Gravity.CENTER);
             ProgressBar pb = new ProgressBar(this);
             pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.PRIMARY));
-            card.addView(pb, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
+            c.addView(pb, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
             TextView t = Ui.sub(this, "正在读取仓库的远程地址…");
             t.setPadding(0, Ui.dp(this, 8), 0, 0);
-            card.addView(t);
-            addTop(card, 14);
+            c.addView(t);
+            addTop(c, 14);
             return;
         }
 
-        if (owner == null || repoName == null) {
-            LinearLayout card = Ui.card(this);
-            card.addView(Ui.t(this, "没有可用的 GitHub 远程", 15, Ui.TEXT, true));
-            TextView d = Ui.sub(this, originError == null ? "请先在“远程”里添加 origin。" : originError);
+        if (origin == null || !origin.valid()) {
+            LinearLayout c = Ui.card(this);
+            c.addView(Ui.t(this, "没有可用的 GitHub / Gitee 远程", 15, Ui.TEXT, true));
+            TextView d = Ui.sub(this, loadError == null ? "请先在“远程”里添加 origin。" : loadError);
             d.setPadding(0, Ui.dp(this, 6), 0, 0);
-            card.addView(d);
+            c.addView(d);
             TextView retry = Ui.btn(this, "重新检测", false);
             retry.setOnClickListener(v -> {
-                originLoaded = false;
-                originError = null;
-                owner = null;
-                repoName = null;
+                origin = null;
+                loadError = null;
+                originLoading = false;
                 render();
+                loadOrigin();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
             lp.topMargin = Ui.dp(this, 10);
-            card.addView(retry, lp);
-            addTop(card, 14);
+            c.addView(retry, lp);
+            addTop(c, 14);
             return;
         }
 
-        LinearLayout form = Ui.card(this);
-        form.addView(Ui.label(this, "标签（tag）"));
-        tagInput = Ui.input(this, "v0.3.0");
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ilp.topMargin = Ui.dp(this, 6);
-        form.addView(tagInput, ilp);
+        String token = Prefs.tokenFor(this, origin.platform);
+        LinearLayout repoCard = Ui.card(this);
+        LinearLayout head = Ui.row(this);
+        head.addView(Ui.pill(this, origin.platform.equals("gitee") ? "GITEE" : "GITHUB",
+                0xFFFFFFFF, origin.platform.equals("gitee") ? 0xFFC71D23 : Ui.PRIMARY));
+        TextView name = Ui.t(this, origin.fullName(), 15, Ui.TEXT, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        nlp.leftMargin = Ui.dp(this, 8);
+        head.addView(name, nlp);
+        repoCard.addView(head);
+        repoCard.addView(Ui.sub(this, "仓库：" + repo));
+        addTop(repoCard, 12);
 
-        TextView l2 = Ui.label(this, "标题");
-        l2.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 6));
-        form.addView(l2);
-        titleInput = Ui.input(this, "Git口袋 v0.3.0");
-        form.addView(titleInput);
+        if (token.isEmpty()) {
+            LinearLayout login = Ui.card(this);
+            login.addView(Ui.t(this, "先登录 " + (origin.platform.equals("gitee") ? "Gitee" : "GitHub"), 15, Ui.TEXT, true));
+            TextView d = Ui.sub(this, "管理 Release 需要账号令牌。登录后回到这里即可。");
+            d.setPadding(0, Ui.dp(this, 6), 0, 0);
+            login.addView(d);
+            TextView go = Ui.btn(this, "去登录", true);
+            go.setOnClickListener(v -> startActivity(new Intent(this,
+                    origin.platform.equals("gitee") ? GiteeActivity.class : GitHubActivity.class)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
+            lp.topMargin = Ui.dp(this, 10);
+            login.addView(go, lp);
+            TextView tagOnly = Ui.miniBtn(this, "只新建 tag（不需要登录）", Ui.PRIMARY);
+            tagOnly.setPadding(0, Ui.dp(this, 10), 0, 0);
+            tagOnly.setOnClickListener(v -> showTagSheet());
+            login.addView(tagOnly);
+            addTop(login, 12);
+            return;
+        }
 
-        TextView l3 = Ui.label(this, "说明");
-        l3.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 6));
-        form.addView(l3);
-        notesInput = Ui.area(this, "更新内容 / 安装说明");
-        notesInput.setMinHeight(Ui.dp(this, 110));
-        form.addView(notesInput);
+        if (!releasesLoading && releases == null) loadReleases();
 
-        TextView hint = Ui.sub(this, "先确保代码已推送。tag 会创建在默认分支的最新提交上。");
-        hint.setPadding(0, Ui.dp(this, 10), 0, 0);
-        form.addView(hint);
-        addTop(form, 14);
+        LinearLayout actions = Ui.row(this);
+        TextView create = Ui.btn(this, "新建 Release", true);
+        create.setOnClickListener(v -> openEditor(null));
+        TextView tag = Ui.btn(this, "新建 tag", false);
+        tag.setOnClickListener(v -> showTagSheet());
+        actions.addView(create, new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f);
+        tlp.leftMargin = Ui.dp(this, 8);
+        actions.addView(tag, tlp);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.topMargin = Ui.dp(this, 14);
+        content.addView(actions, alp);
 
-        if (apkFile == null) autoPickApk();
+        LinearLayout headRow = Ui.row(this);
+        headRow.setPadding(0, Ui.dp(this, 20), 0, Ui.dp(this, 6));
+        headRow.addView(Ui.label(this, "已有 Release"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView refresh = Ui.miniBtn(this, "刷新", Ui.PRIMARY);
+        refresh.setOnClickListener(v -> loadReleases());
+        headRow.addView(refresh);
+        content.addView(headRow);
 
-        LinearLayout apkCard = Ui.card(this);
-        apkCard.addView(Ui.label(this, "APK 附件"));
-        apkInfo = Ui.t(this, apkFile == null ? "尚未选择" : apkName + " · " + sizeText(apkSize),
-                12.5f, apkFile == null ? Ui.MUTED : Ui.TEXT, false);
-        apkInfo.setPadding(0, Ui.dp(this, 6), 0, 0);
-        apkCard.addView(apkInfo);
-        TextView pick = Ui.btn(this, "选择 APK 文件", false);
-        pick.setOnClickListener(v -> pickApk());
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
-        plp.topMargin = Ui.dp(this, 10);
-        apkCard.addView(pick, plp);
-        addTop(apkCard, 12);
+        if (releasesLoading) {
+            LinearLayout c = Ui.card(this);
+            c.setGravity(Gravity.CENTER);
+            ProgressBar pb = new ProgressBar(this);
+            pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.PRIMARY));
+            c.addView(pb, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
+            content.addView(c);
+            return;
+        }
+        if (releasesError != null) {
+            LinearLayout c = Ui.card(this);
+            c.addView(Ui.t(this, "读取 Release 失败", 15, Ui.DANGER, true));
+            TextView d = Ui.sub(this, releasesError);
+            d.setPadding(0, Ui.dp(this, 6), 0, 0);
+            c.addView(d);
+            TextView retry = Ui.btn(this, "重试", true);
+            retry.setOnClickListener(v -> loadReleases());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 42));
+            lp.topMargin = Ui.dp(this, 10);
+            c.addView(retry, lp);
+            content.addView(c);
+            return;
+        }
+        if (releases == null || releases.length() == 0) {
+            LinearLayout c = Ui.dashedCard(this);
+            c.addView(Ui.t(this, "还没有 Release", 15, Ui.TEXT, true));
+            c.addView(Ui.sub(this, "点上面的“新建 Release”，或先创建一个 tag。"));
+            content.addView(c);
+            return;
+        }
 
-        TextView create = Ui.btn(this, "创建 Release 并上传 APK", true);
-        create.setOnClickListener(v -> doRelease());
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 50));
-        clp.topMargin = Ui.dp(this, 16);
-        content.addView(create, clp);
-
-        TextView foot = Ui.t(this, "仓库：" + owner + "/" + repoName, 11, 0xFFA0A6AF, false);
-        foot.setGravity(Gravity.CENTER);
-        foot.setPadding(0, Ui.dp(this, 14), 0, 0);
-        content.addView(foot);
-
-        String version = "0.3.0";
-        try {
-            String vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-            if (vn != null && !vn.isEmpty()) version = vn;
-        } catch (Exception ignored) {}
-        tagInput.setText("v" + version);
-        titleInput.setText("Git口袋 v" + version);
-        notesInput.setText("Git口袋 v" + version + "\n\n"
-                + "- 修复共享存储仓库的授权问题\n"
-                + "- 新增 Release 发布与 APK 上传\n"
-                + "- 界面优化\n");
+        LinearLayout list = Ui.card(this);
+        list.setPadding(0, 0, 0, 0);
+        for (int i = 0; i < releases.length(); i++) {
+            final JSONObject r = releases.optJSONObject(i);
+            if (r == null) continue;
+            LinearLayout row = Ui.col(this);
+            row.setPadding(Ui.dp(this, 14), Ui.dp(this, 11), Ui.dp(this, 14), Ui.dp(this, 11));
+            row.setBackground(Ui.ripple(this, 0x00000000, 0));
+            LinearLayout line1 = Ui.row(this);
+            TextView tagView = Ui.t(this, r.optString("tag_name"), 14.5f, Ui.TEXT, true);
+            line1.addView(tagView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (r.optBoolean("prerelease")) line1.addView(Ui.pill(this, "预发布", 0xFFB45309, Ui.WARN_BG));
+            if (r.optBoolean("draft")) line1.addView(Ui.pill(this, "草稿", Ui.MUTED, Ui.FIELD));
+            row.addView(line1);
+            TextView title = Ui.t(this, r.optString("name", ""), 12.5f, Ui.MUTED, false);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setPadding(0, Ui.dp(this, 3), 0, 0);
+            row.addView(title);
+            String date = r.optString("published_at", r.optString("created_at", ""));
+            if (date.length() >= 10) date = date.substring(0, 10);
+            TextView meta = Ui.t(this, date, 11, 0xFF9AA1AB, false);
+            meta.setPadding(0, Ui.dp(this, 3), 0, 0);
+            row.addView(meta);
+            row.setOnClickListener(v -> showRelease(r));
+            list.addView(row);
+            if (i < releases.length() - 1) list.addView(Ui.divider(this));
+        }
+        content.addView(list);
     }
 
     private void addTop(View v, int topDp) {
@@ -206,245 +228,155 @@ public class ReleaseActivity extends android.app.Activity {
         render();
         Bg.run(() -> GitService.originUrl(this, repo), (url, e) -> {
             originLoading = false;
-            originLoaded = true;
             if (isFinishing()) return;
             if (e != null) {
-                if (e instanceof GitService.GitError && ((GitService.GitError) e).dubious) {
-                    originError = "这个仓库需要先在仓库页授权信任，然后再回来。";
-                } else {
-                    originError = Bg.msg(e);
-                }
-                owner = null;
-                repoName = null;
+                loadError = Bg.msg(e);
+                origin = null;
                 render();
                 return;
             }
-            String[] p = parseGitHub(url);
-            if (p == null) {
-                owner = null;
-                repoName = null;
-                if (url == null || url.trim().isEmpty()) {
-                    originError = "还没有设置 origin。请到“远程”页添加 GitHub 地址。";
-                } else {
-                    originError = "origin 不是 GitHub 地址：\n" + url;
-                }
-                render();
-                return;
+            origin = RepoUrl.parse(url);
+            if (!origin.valid()) {
+                loadError = url == null || url.trim().isEmpty() ? "还没有设置 origin。" : "origin 不是 GitHub / Gitee 地址：\n" + url;
+                origin = null;
             }
-            owner = p[0];
-            repoName = p[1];
             render();
         });
     }
 
-    private static String[] parseGitHub(String url) {
-        if (url == null) return null;
-        String u = url.trim();
-        String path = null;
-        if (u.startsWith("git@")) {
-            int c = u.indexOf(':');
-            if (c > 4 && u.substring(4, c).equalsIgnoreCase("github.com")) {
-                path = u.substring(c + 1);
-            }
-        } else {
-            try {
-                java.net.URI uri = new java.net.URI(u);
-                String host = uri.getHost();
-                if (host != null && host.equalsIgnoreCase("github.com")) path = uri.getPath();
-            } catch (Exception ignored) {}
-        }
-        if (path == null) return null;
-        path = path.replaceAll("^/+", "");
-        if (path.endsWith(".git")) path = path.substring(0, path.length() - 4);
-        String[] parts = path.split("/");
-        if (parts.length < 2 || parts[0].isEmpty() || parts[1].isEmpty()) return null;
-        return new String[]{parts[0], parts[1]};
-    }
-
-    private void autoDetectApk() {
-        String version = "0.3.0";
-        try {
-            String vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-            if (vn != null && !vn.isEmpty()) version = vn;
-        } catch (Exception ignored) {}
-        File dir = new File(Environment.getExternalStorageDirectory(),
-                "Download/DSH-Go/GitPocket-v" + version);
-        File f = new File(dir, "GitPocket-v" + version + ".apk");
-        if (!f.exists()) {
-            f = new File(Environment.getExternalStorageDirectory(), "Download/GitPocket-v" + version + ".apk");
-        }
-        if (f.exists()) {
-            apkFile = f;
-            apkName = f.getName();
-            apkSize = f.length();
-        }
-    }
-
-    private void autoPickApk() {
-        try {
-            File best = null;
-            File root = new File(Environment.getExternalStorageDirectory(), "Download/DSH-Go");
-            File[] dirs = root.listFiles();
-            if (dirs != null) {
-                for (File d : dirs) {
-                    if (!d.isDirectory() || !d.getName().startsWith("GitPocket-v")) continue;
-                    File[] fs = d.listFiles();
-                    if (fs == null) continue;
-                    for (File f : fs) {
-                        if (f.isFile() && f.getName().endsWith(".apk")
-                                && (best == null || f.lastModified() > best.lastModified())) {
-                            best = f;
-                        }
+    private void loadReleases() {
+        if (origin == null || !origin.valid() || releasesLoading) return;
+        final String token = Prefs.tokenFor(this, origin.platform);
+        if (token.isEmpty()) return;
+        releasesLoading = true;
+        releasesError = null;
+        render();
+        Bg.run(() -> "gitee".equals(origin.platform)
+                        ? GiteeApi.releases(token, origin.owner, origin.repo)
+                        : GitHubApi.releases(token, origin.owner, origin.repo),
+                (arr, e) -> {
+                    releasesLoading = false;
+                    if (isFinishing()) return;
+                    if (e != null) {
+                        releasesError = Bg.msg(e);
+                        releases = null;
+                    } else {
+                        releases = arr;
                     }
-                }
-            }
-            File dl = new File(Environment.getExternalStorageDirectory(), "Download");
-            File[] roots = dl.listFiles();
-            if (roots != null) {
-                for (File f : roots) {
-                    if (f.isFile() && f.getName().startsWith("GitPocket-") && f.getName().endsWith(".apk")
-                            && (best == null || f.lastModified() > best.lastModified())) {
-                        best = f;
-                    }
-                }
-            }
-            if (best != null) {
-                apkFile = best;
-                apkName = best.getName();
-                apkSize = best.length();
-            }
-        } catch (Exception ignored) {}
+                    render();
+                });
     }
 
-    private void pickApk() {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("*/*");
-        try {
-            startActivityForResult(i, REQ_APK);
-        } catch (Exception e) {
-            Ui.toast(this, "没有找到文件选择器");
+    private void showRelease(final JSONObject r) {
+        final long id = r.optLong("id");
+        final String url = r.optString("html_url");
+        Ui.Sheet s = Ui.sheet(this, r.optString("tag_name"));
+        TextView name = Ui.t(this, r.optString("name", ""), 14, Ui.TEXT, true);
+        s.body.addView(name);
+        if (!r.optString("body", "").isEmpty()) {
+            TextView body = Ui.t(this, r.optString("body"), 12, Ui.MUTED, false);
+            body.setPadding(0, Ui.dp(this, 6), 0, 0);
+            body.setMaxLines(6);
+            body.setEllipsize(TextUtils.TruncateAt.END);
+            s.body.addView(body);
         }
-    }
-
-    @Override
-    protected void onActivityResult(int req, int res, Intent data) {
-        super.onActivityResult(req, res, data);
-        if (req != REQ_APK || res != RESULT_OK || data == null || data.getData() == null) return;
-        Uri uri = data.getData();
-        String name = null;
-        long size = 0;
-        try {
-            android.database.Cursor c = getContentResolver().query(uri, null, null, null, null);
-            try {
-                if (c != null && c.moveToFirst()) {
-                    int ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                    int si = c.getColumnIndex(OpenableColumns.SIZE);
-                    if (ni >= 0) name = c.getString(ni);
-                    if (si >= 0 && !c.isNull(si)) size = c.getLong(si);
-                }
-            } finally {
-                if (c != null) c.close();
-            }
-        } catch (Exception ignored) {}
-        if (name == null) name = "app-release.apk";
-        if (!name.toLowerCase(Locale.US).endsWith(".apk")) {
-            Ui.toast(this, "请选择 .apk 文件");
-            return;
+        s.body.addView(Ui.sheetItem(this, "编辑 Release", "修改标题、说明或 tag", () -> {
+            s.dismiss();
+            openEditor(r);
+        }));
+        s.body.addView(Ui.sheetItem(this, "上传 APK 附件", "重新上传安装包（可选）", () -> {
+            s.dismiss();
+            openEditor(r);
+        }));
+        if (!url.isEmpty()) {
+            s.body.addView(Ui.sheetItem(this, "在浏览器打开", url, () -> {
+                s.dismiss();
+                openBrowser(url);
+            }));
         }
-        try {
-            File dir = new File(getCacheDir(), "release");
-            if (!dir.isDirectory() && !dir.mkdirs()) throw new Exception("无法创建缓存目录");
-            String safe = name.replaceAll("[^A-Za-z0-9._-]", "_");
-            File f = new File(dir, safe);
-            InputStream in = getContentResolver().openInputStream(uri);
-            if (in == null) throw new Exception("无法读取文件");
-            FileOutputStream out = new FileOutputStream(f);
-            byte[] buf = new byte[8192];
-            int n;
-            long total = 0;
-            try {
-                while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); total += n; }
-            } finally {
-                in.close();
-                out.close();
-            }
-            apkFile = f;
-            apkName = name;
-            apkSize = total > 0 ? total : size;
-            if (apkInfo != null) {
-                apkInfo.setText(apkName + " · " + sizeText(apkSize));
-                apkInfo.setTextColor(Ui.TEXT);
-            }
-        } catch (Exception e) {
-            Ui.error(this, "读取 APK 失败", e.getMessage());
-        }
-    }
-
-    private void doRelease() {
-        if (token == null || token.isEmpty()) {
-            Ui.toast(this, "请先登录 GitHub");
-            return;
-        }
-        String tag = tagInput.getText().toString().trim();
-        String title = titleInput.getText().toString().trim();
-        String notes = notesInput.getText().toString();
-        if (tag.isEmpty()) { Ui.toast(this, "请填写标签"); return; }
-        if (title.isEmpty()) { Ui.toast(this, "请填写标题"); return; }
-        if (apkFile == null || !apkFile.exists()) { Ui.toast(this, "请先选择 APK 文件"); return; }
-
-        setBusy("正在创建 Release…");
-        final String fOwner = owner, fRepo = repoName;
-        Bg.run(() -> {
-            JSONObject rel = GitHubApi.createRelease(token, fOwner, fRepo, tag, title, notes);
-            String html = rel.optString("html_url");
-            try {
-                JSONObject asset = GitHubApi.uploadAsset(token, rel.optString("upload_url"), apkFile, apkName);
-                return new String[]{html, asset.optString("browser_download_url")};
-            } catch (Exception ue) {
-                throw new Exception("Release 已创建，但 APK 上传失败：" + ue.getMessage() + "\n" + html);
-            }
-        }, (r, e) -> {
-            dismissBusy();
-            if (isFinishing()) return;
-            if (e != null) {
-                Ui.error(this, "发布失败", Bg.msg(e));
-                return;
-            }
-            showSuccess(r[0], r[1]);
-        });
-    }
-
-    private void showSuccess(String releaseUrl, String apkUrl) {
-        Ui.Sheet s = Ui.sheet(this, "发布成功");
-        TextView d = Ui.sub(this, "Release 已创建，APK 已上传。");
-        s.body.addView(d);
-
-        TextView l1 = Ui.label(this, "APK 下载地址");
-        l1.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 4));
-        s.body.addView(l1);
-        TextView a = Ui.t(this, apkUrl == null || apkUrl.isEmpty() ? releaseUrl : apkUrl, 11, Ui.TEXT, false);
-        a.setTextIsSelectable(true);
-        a.setBackground(Ui.round(this, Ui.FIELD, 10));
-        a.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
-        s.body.addView(a);
-
-        LinearLayout row = Ui.row(this);
-        TextView copy = Ui.btn(this, "复制 APK 链接", false);
-        copy.setOnClickListener(v -> Ui.copy(this, apkUrl == null || apkUrl.isEmpty() ? releaseUrl : apkUrl));
-        TextView open = Ui.btn(this, "打开 Release", true);
-        open.setOnClickListener(v -> openUrl(releaseUrl));
-        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f);
-        lp1.rightMargin = Ui.dp(this, 8);
-        row.addView(copy, lp1);
-        row.addView(open, new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f));
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.topMargin = Ui.dp(this, 14);
-        s.body.addView(row, rlp);
+        s.body.addView(Ui.sheetItem(this, "删除这个 Release", "不会删除远程 tag", () -> {
+            s.dismiss();
+            confirmDelete(r, id);
+        }));
         s.show();
     }
 
-    private void openUrl(String url) {
+    private void confirmDelete(JSONObject r, long id) {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("删除 Release？")
+                .setMessage(r.optString("tag_name") + "\n\n会删除远程 Release，但不会自动删除对应的 git tag。")
+                .setPositiveButton("删除", (d, w) -> {
+                    final String token = Prefs.tokenFor(this, origin.platform);
+                    Bg.run(() -> {
+                        if ("gitee".equals(origin.platform))
+                            GiteeApi.deleteRelease(token, origin.owner, origin.repo, id);
+                        else
+                            GitHubApi.deleteRelease(token, origin.owner, origin.repo, id);
+                        return null;
+                    }, (v, e) -> {
+                        if (isFinishing()) return;
+                        if (e != null) { Ui.error(this, "删除失败", Bg.msg(e)); return; }
+                        Ui.toast(this, "已删除 Release");
+                        loadReleases();
+                    });
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void openEditor(JSONObject r) {
+        Intent i = new Intent(this, ReleaseEditActivity.class);
+        i.putExtra("repo", repo);
+        i.putExtra("platform", origin.platform);
+        i.putExtra("owner", origin.owner);
+        i.putExtra("repoName", origin.repo);
+        if (r != null) {
+            i.putExtra("releaseId", r.optLong("id"));
+            i.putExtra("tag", r.optString("tag_name"));
+            i.putExtra("name", r.optString("name"));
+            i.putExtra("body", r.optString("body"));
+        }
+        startActivity(i);
+    }
+
+    private void showTagSheet() {
+        final Ui.Sheet s = Ui.sheet(this, "新建 tag");
+        s.body.addView(Ui.sub(this, "会在本地创建 tag；勾选推送后会同步到 origin。"));
+        s.body.addView(Ui.label(this, "tag 名称"));
+        final EditText name = Ui.input(this, "v" + version());
+        name.setText("v" + version());
+        s.body.addView(name);
+        s.body.addView(Ui.label(this, "说明（可选）"));
+        final EditText msg = Ui.input(this, "例如 1.0.0 正式版");
+        s.body.addView(msg);
+        final CheckBox push = new CheckBox(this);
+        push.setText("同时推送到 origin");
+        push.setChecked(true);
+        push.setTextSize(12.5f);
+        push.setTextColor(Ui.MUTED);
+        s.body.addView(push);
+        TextView ok = Ui.btn(this, "创建 tag", true);
+        ok.setOnClickListener(v -> {
+            final String tagName = name.getText().toString().trim();
+            if (tagName.isEmpty()) { Ui.toast(this, "请填写 tag 名称"); return; }
+            s.dismiss();
+            Bg.run(() -> {
+                GitService.createTag(this, repo, tagName, msg.getText().toString());
+                if (push.isChecked()) GitService.pushTag(this, repo, tagName);
+                return null;
+            }, (v2, e) -> {
+                if (isFinishing()) return;
+                if (e != null) { Ui.error(this, "创建 tag 失败", Bg.msg(e)); return; }
+                Ui.alert(this, "tag 已创建", "标签：" + tagName + (push.isChecked() ? "\n已推送到 origin。" : "\n还没有推送。"));
+            });
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 46));
+        lp.topMargin = Ui.dp(this, 12);
+        s.body.addView(ok, lp);
+        s.show();
+    }
+
+    private void openBrowser(String url) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Exception e) {
@@ -453,54 +385,22 @@ public class ReleaseActivity extends android.app.Activity {
         }
     }
 
-    private void setBusy(String text) {
-        dismissBusy();
-        LinearLayout box = Ui.row(this);
-        box.setBackground(Ui.round(this, Ui.SURFACE, 18));
-        box.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
-        ProgressBar pb = new ProgressBar(this);
-        pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.PRIMARY));
-        box.addView(pb, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
-        TextView t = Ui.t(this, text + "\n上传大文件可能需要一会儿", 13, Ui.TEXT, false);
-        t.setPadding(Ui.dp(this, 12), 0, 0, 0);
-        t.setMaxWidth(Ui.dp(this, 220));
-        box.addView(t);
-        busy = new Dialog(this);
-        busy.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        busy.setContentView(box);
-        busy.setCancelable(false);
-        Window w = busy.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            w.setGravity(Gravity.CENTER);
-            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            w.setDimAmount(0.35f);
+    private String version() {
+        try {
+            String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return v == null || v.isEmpty() ? "1.0.0" : v;
+        } catch (Exception e) {
+            return "1.0.0";
         }
-        busy.show();
-    }
-
-    private void dismissBusy() {
-        if (busy != null && busy.isShowing()) busy.dismiss();
-        busy = null;
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        String t = Prefs.ghToken(this);
-        if (!t.equals(lastToken)) {
-            lastToken = t;
-            originLoaded = false;
-            owner = null;
-            repoName = null;
+        if (origin != null && Prefs.tokenFor(this, origin.platform).length() > 0) {
+            loadReleases();
+        } else if (origin != null) {
             render();
         }
-    }
-
-    private static String sizeText(long n) {
-        if (n < 1024) return n + " B";
-        if (n < 1024 * 1024) return String.format(Locale.US, "%.1f KB", n / 1024.0);
-        return String.format(Locale.US, "%.1f MB", n / 1024.0 / 1024.0);
     }
 }

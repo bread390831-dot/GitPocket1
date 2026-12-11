@@ -1,19 +1,12 @@
 #!/bin/bash
 set -e
+set -o pipefail
 cd "$(dirname "$0")"
 BT=/opt/android-sdk/build-tools/34.0.0
 JAR=/opt/android-sdk/platforms/android-34/android.jar
 KEY=keystore/gitpocket.jks
-PASS=${GITPOCKET_KEY_PASS:-gitpocket-local}
-NAME=GitPocket-v0.3.0
-
-if [ ! -f "$KEY" ]; then
-  echo "[0/6] generate local signing key"
-  mkdir -p "$(dirname "$KEY")"
-  keytool -genkeypair -keystore "$KEY" -alias gitpocket -keyalg RSA -keysize 2048 \
-      -validity 10000 -storepass "$PASS" -keypass "$PASS" \
-      -dname "CN=GitPocket,O=GitPocket,C=CN"
-fi
+PASS=gitpocket2026
+NAME=GitPocket-v1.0.0
 
 rm -rf build
 mkdir -p build/classes build/dex build/gen dist
@@ -26,7 +19,7 @@ aapt2 link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml \
 echo "[2/6] javac"
 find src -name '*.java' > build/sources.txt
 javac -source 8 -target 8 -classpath "$JAR" -d build/classes \
-    build/gen/com/gitpocket/app/R.java @build/sources.txt 2>&1 | grep -v 'bootstrap class path' || true
+    build/gen/com/gitpocket/app/R.java @build/sources.txt
 
 echo "[3/6] d8"
 find build/classes -name '*.class' > build/classes.txt

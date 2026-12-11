@@ -190,7 +190,7 @@ public final class GitService {
     /** 让 Termux 里的 git 信任这个目录（只写 safe.directory，不改仓库内容）。 */
     public static void trustRepo(Context c, String repo) throws GitError {
         String body = "d=$(cd " + q(repo) + " 2>/dev/null && pwd -P) || { echo '__NO__'; exit 0; }\n"
-                + "git config --global --add safe.directory \"$d\" 2>&1\n"
+                + "git config --global --add safe.directory \"$d\" 2>&1 || { echo '__FAIL__'; exit 1; }\n"
                 + "echo '@@TRUSTED@@'\n";
         String out = runRaw(c, body, 20000);
         if (!out.contains("@@TRUSTED@@")) throw new GitError(clean(out));
@@ -208,7 +208,7 @@ public final class GitService {
                 + "printf '@@A@@\\n'\n"
                 + "git rev-list --left-right --count '@{u}...HEAD' 2>/dev/null || true\n"
                 + "printf '@@S@@\\n'\n"
-                + "git status --porcelain=v1 -z --untracked-files=all 2>/dev/null || true\n"
+                + "git status --porcelain=v1 -z --untracked-files=all 2>&1 || true\n"
                 + "printf '\\n@@E@@\\n'\n";
         String out = run(c, repo, body, 30000);
 
@@ -702,6 +702,70 @@ public final class GitService {
         runOk(c, repo, body, 60000);
     }
 
+    // ---------------- Tag / 上游 / 忽略文件 ----------------
+
+    public static List<String> tags(Context c, String repo) throws GitError {
+        String out = run(c, repo, "git tag --sort=-creatordate 2>/dev/null | head -100\n", 30000);
+        List<String> list = new ArrayList<>();
+        for (String line : out.split("\n")) {
+            line = line.trim();
+            if (!line.isEmpty() && !line.startsWith("@@")) list.add(line);
+        }
+        return list;
+    }
+
+    /** 创建 tag；message 为空时创建轻量 tag。 */
+    public static void createTag(Context c, String repo, String name, String message) throws GitError {
+        String body = message == null || message.trim().isEmpty()
+                ? "git tag " + q(name) + " 2>&1\n"
+                : "git tag -a " + q(name) + " -m " + q(message.trim()) + " 2>&1\n";
+        runOk(c, repo, body, 30000);
+    }
+
+    public static void pushTag(Context c, String repo, String name) throws GitError {
+        runOk(c, repo, "git push origin refs/tags/" + q(name) + " 2>&1\n", 120000);
+    }
+
+    public static void deleteTag(Context c, String repo, String name, boolean remote) throws GitError {
+        String body = "git tag -d " + q(name) + " 2>&1\n";
+        if (remote) body += "git push origin :refs/tags/" + q(name) + " 2>&1\n";
+        runOk(c, repo, body, 60000);
+    }
+
+    public static boolean hasRemote(Context c, String repo, String name) throws GitError {
+        String out = run(c, repo, "git remote 2>/dev/null || true\n", 20000);
+        for (String line : out.split("\n")) {
+            if (line.trim().equals(name)) return true;
+        }
+        return false;
+    }
+
+    public static String remoteUrl(Context c, String repo, String name) throws GitError {
+        String out = run(c, repo, "git remote get-url " + q(name) + " 2>/dev/null || true\n", 20000);
+        return firstLine(out);
+    }
+
+    /** 从上游仓库同步当前分支（fetch + merge）。 */
+    public static String syncUpstream(Context c, String repo) throws GitError {
+        String body = "if ! git remote get-url upstream >/dev/null 2>&1; then echo '__NOUPSTREAM__'; exit 0; fi\n"
+                + "git fetch upstream --prune 2>&1 || exit $?\n"
+                + "br=$(git symbolic-ref --short HEAD 2>/dev/null)\n"
+                + "if [ -z \"$br\" ]; then echo '__NOBR__'; exit 0; fi\n"
+                + "if git rev-parse --verify -q \"upstream/$br\" >/dev/null 2>&1; then\n"
+                + "  git merge --no-edit \"upstream/$br\" 2>&1\n"
+                + "else\n"
+                + "  def=$(git symbolic-ref --short refs/remotes/upstream/HEAD 2>/dev/null | sed 's#^upstream/##')\n"
+                + "  if [ -z \"$def\" ]; then echo '__NOBRANCH__'; exit 0; fi\n"
+                + "  git merge --no-edit \"upstream/$def\" 2>&1\n"
+                + "fi\n";
+        TermuxClient.Result r = runResult(c, repo, body, 300000);
+        if (r.out.contains("__NOUPSTREAM__")) throw new GitError("还没有上游远程 upstream，请先添加上游地址。");
+        if (r.out.contains("__NOBR__")) throw new GitError("当前不在任何分支上，无法同步。");
+        if (r.out.contains("__NOBRANCH__")) throw new GitError("上游仓库没有同名分支，也没有默认分支。");
+        if (r.code != 0) throw new GitError(clean(r.out));
+        return r.out.trim();
+    }
+
     // ---------------- SSH ----------------
 
     public static SshInfo sshInfo(Context c) throws GitError {
@@ -790,6 +854,30 @@ public final class GitService {
     public static void clearGitHubCredential(Context c) throws GitError {
         String body = "f=\"$HOME/.git-credentials\"\n"
                 + "if [ -f \"$f\" ]; then grep -v 'github.com' \"$f\" > \"$f.tmp\" 2>/dev/null; mv \"$f.tmp\" \"$f\"; fi\n"
+                + "echo OK\n";
+        String out = runRaw(c, body, 20000);
+        if (!out.contains("OK")) throw new GitError(clean(out));
+    }
+
+    /** 把 Gitee 令牌写入 Termux 的 git 凭据文件。 */
+    public static void saveGiteeCredential(Context c, String user, String token) throws GitError {
+        String u = enc(user);
+        String t = enc(token);
+        String body = "git config --global credential.helper store 2>&1\n"
+                + "f=\"$HOME/.git-credentials\"\n"
+                + "touch \"$f\" 2>/dev/null || true\n"
+                + "grep -v 'gitee.com' \"$f\" > \"$f.tmp\" 2>/dev/null || true\n"
+                + "printf '%s\\n' " + q("https://" + u + ":" + t + "@gitee.com") + " >> \"$f.tmp\"\n"
+                + "mv \"$f.tmp\" \"$f\"\n"
+                + "chmod 600 \"$f\" 2>/dev/null || true\n"
+                + "echo OK\n";
+        String out = runRaw(c, body, 30000);
+        if (!out.contains("OK")) throw new GitError(clean(out));
+    }
+
+    public static void clearGiteeCredential(Context c) throws GitError {
+        String body = "f=\"$HOME/.git-credentials\"\n"
+                + "if [ -f \"$f\" ]; then grep -v 'gitee.com' \"$f\" > \"$f.tmp\" 2>/dev/null; mv \"$f.tmp\" \"$f\"; fi\n"
                 + "echo OK\n";
         String out = runRaw(c, body, 20000);
         if (!out.contains("OK")) throw new GitError(clean(out));

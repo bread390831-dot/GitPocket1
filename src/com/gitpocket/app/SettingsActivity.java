@@ -12,7 +12,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class SettingsActivity extends android.app.Activity {
-    private LinearLayout termuxBox, ghBox, sshBox;
+    private LinearLayout termuxBox, ghBox, giteeBox, sshBox;
     private GitService.SshInfo sshInfo;
     private boolean sshLoading, sshGenerating;
     private String sshError;
@@ -63,6 +63,10 @@ public class SettingsActivity extends android.app.Activity {
         ghBox = Ui.col(this);
         c.addView(ghBox);
 
+        c.addView(section("Gitee"));
+        giteeBox = Ui.col(this);
+        c.addView(giteeBox);
+
         c.addView(section("SSH 密钥"));
         sshBox = Ui.col(this);
         c.addView(sshBox);
@@ -80,8 +84,11 @@ public class SettingsActivity extends android.app.Activity {
 
         c.addView(section("关于"));
         LinearLayout about = Ui.card(this);
-        Ui.kv(about, this, "版本", "Git口袋 0.3.0");
+        Ui.kv(about, this, "版本", "Git口袋 " + version());
         Ui.kv(about, this, "执行方式", "Termux 中的 git");
+        TextView guide = Ui.miniBtn(this, "重新查看首次引导", Ui.PRIMARY);
+        guide.setOnClickListener(v -> startActivity(new Intent(this, GuideActivity.class)));
+        about.addView(guide);
         TextView clear = Ui.miniBtn(this, "清空最近仓库记录", Ui.DANGER);
         clear.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage("只清空列表，不删除任何仓库文件。")
@@ -103,6 +110,7 @@ public class SettingsActivity extends android.app.Activity {
         super.onResume();
         renderTermux();
         renderGitHub();
+        renderGitee();
         if (sshInfo == null && !sshLoading) loadSsh();
         else renderSsh();
     }
@@ -162,6 +170,28 @@ public class SettingsActivity extends android.app.Activity {
         manage.setOnClickListener(v -> startActivity(new Intent(this, GitHubActivity.class)));
         c.addView(manage);
         ghBox.addView(c);
+    }
+
+    private void renderGitee() {
+        if (giteeBox == null) return;
+        giteeBox.removeAllViews();
+        LinearLayout c = Ui.card(this);
+        boolean ok = !Prefs.giteeToken(this).isEmpty();
+        c.addView(Ui.t(this, ok ? "@" + Prefs.giteeLogin(this) : "未登录", 14.5f, Ui.TEXT, true));
+        c.addView(Ui.sub(this, ok ? "推送、拉取会使用已保存的凭据。" : "Gitee 在国内访问更稳定，支持私有仓库。"));
+        TextView manage = Ui.miniBtn(this, ok ? "管理账号" : "去登录", Ui.PRIMARY);
+        manage.setOnClickListener(v -> startActivity(new Intent(this, GiteeActivity.class)));
+        c.addView(manage);
+        giteeBox.addView(c);
+    }
+
+    private String version() {
+        try {
+            String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return v == null || v.isEmpty() ? "1.0.0" : v;
+        } catch (Exception e) {
+            return "1.0.0";
+        }
     }
 
     private void loadIdentity() {
