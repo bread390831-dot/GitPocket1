@@ -47,7 +47,8 @@ public class GiteeActivity extends android.app.Activity {
         super.onCreate(b);
         LinearLayout root = Ui.col(this);
         root.setBackgroundColor(Ui.BG);
-        root.addView(Ui.topbar(this, "Gitee", true, null, null));
+        root.addView(Ui.topbar(this, "Gitee", true, "云端", () ->
+                startActivity(new Intent(this, CloudReposActivity.class))));
 
         ScrollView scroll = Ui.scroll(this);
         content = Ui.col(this);

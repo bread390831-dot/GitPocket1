@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gitpocket.app"
-    android:versionCode="10"
-    android:versionName="1.0.0">
+    android:versionCode="11"
+    android:versionName="1.1.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -44,6 +44,8 @@
         <activity android:name=".ReleaseEditActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".GiteeActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".CloudReposActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SetupActivity" android:exported="false" />
         <activity android:name=".RepoActivity" android:exported="false"

@@ -57,7 +57,7 @@ public class MainActivity extends android.app.Activity {
 
         heroBox = Ui.col(this);
         content.addView(heroBox);
-        content.addView(Ui.sectionHeader(this, "账号", "管理", () -> startActivity(new Intent(this, SettingsActivity.class))));
+        content.addView(Ui.sectionHeader(this, "账号与仓库", "管理", () -> startActivity(new Intent(this, SettingsActivity.class))));
         accountsBox = Ui.col(this);
         content.addView(accountsBox);
 
@@ -131,6 +131,28 @@ public class MainActivity extends android.app.Activity {
         accountsBox.removeAllViews();
         accountsBox.addView(accountCard("github"));
         accountsBox.addView(accountCard("gitee"));
+
+        LinearLayout cloud = Ui.card(this);
+        cloud.setBackground(Ui.ripple(this, Ui.SURFACE, 18));
+        cloud.setClickable(true);
+        cloud.setOnClickListener(v -> startActivity(new Intent(this, CloudReposActivity.class)));
+        LinearLayout cr = Ui.row(this);
+        TextView cloudIcon = Ui.t(this, "\u2601", 20, Ui.PRIMARY, true);
+        cloudIcon.setGravity(Gravity.CENTER);
+        cloudIcon.setBackground(Ui.round(this, Ui.PRIMARY_SOFT, 12));
+        cloudIcon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42)));
+        cr.addView(cloudIcon);
+        LinearLayout cloudTexts = Ui.col(this);
+        cloudTexts.addView(Ui.t(this, "云端仓库", 15, Ui.TEXT, true));
+        cloudTexts.addView(Ui.sub(this, "GitHub 与 Gitee 分开显示，一起浏览"));
+        LinearLayout.LayoutParams ctlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        ctlp.leftMargin = Ui.dp(this, 12);
+        cr.addView(cloudTexts, ctlp);
+        cr.addView(Ui.t(this, "\u203A", 20, 0xFFB0B6BF, false));
+        cloud.addView(cr);
+        LinearLayout.LayoutParams cloudLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cloudLp.topMargin = Ui.dp(this, 10);
+        accountsBox.addView(cloud, cloudLp);
 
         LinearLayout collab = Ui.card(this);
         collab.setBackground(Ui.ripple(this, Ui.SURFACE, 18));
@@ -341,6 +363,12 @@ public class MainActivity extends android.app.Activity {
         EditText url = Ui.input(this, "仓库地址（https 或 git@）");
         url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         s.body.addView(url);
+        TextView cloudPick = Ui.miniBtn(this, "从 GitHub / Gitee 账号选择…", Ui.PRIMARY);
+        cloudPick.setOnClickListener(v -> {
+            s.dismiss();
+            startActivity(new Intent(this, CloudReposActivity.class));
+        });
+        s.body.addView(cloudPick);
 
         TextView l1 = Ui.label(this, "保存到");
         l1.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 4));

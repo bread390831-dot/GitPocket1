@@ -6,7 +6,7 @@ BT=/opt/android-sdk/build-tools/34.0.0
 JAR=/opt/android-sdk/platforms/android-34/android.jar
 KEY=keystore/gitpocket.jks
 PASS=gitpocket2026
-NAME=GitPocket-v1.0.0
+NAME=GitPocket-v1.1.0
 
 rm -rf build
 mkdir -p build/classes build/dex build/gen dist

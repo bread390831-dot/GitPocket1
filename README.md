@@ -1,10 +1,15 @@
-# Git口袋（GitPocket）v1.0.0
+# Git口袋（GitPocket）v1.1.0
 
 原生 Android 的 Git 图形客户端：界面在 App 内，真正的 `git` 命令通过 Termux 的 `RUN_COMMAND` 在 Termux 中执行。
 
 - 包名：`com.gitpocket.app`
 - 最低系统：Android 7.0（API 24），建议 Android 11 及以上
-- 版本：1.0.0（versionCode 10）
+- 版本：1.1.0（versionCode 11）
+
+## v1.1 新增
+
+- **云端仓库**：GitHub 与 Gitee 仓库分开展示在同一页，同时加载、分别克隆；首页新增入口，克隆弹层也可直接从账号选择
+- **账号页快捷入口**：GitHub / Gitee 页面右上角可直接进入云端仓库
 
 ## v1.0 新增
 
@@ -24,6 +29,7 @@
 - 分支切换 / 新建 / 合并 / 删除
 - 内置文本编辑器、冲突文件编辑 / 采用某一方
 - GitHub / Gitee Token 登录、仓库列表、一键克隆
+- 云端仓库：两个平台的仓库分开展示、同时加载
 - Release：查看 / 新建 / 编辑 / 删除，新建 tag，上传 APK
 - 协作：Fork 上游同步、合作者管理
 - 监控台：直接执行 shell / git 命令

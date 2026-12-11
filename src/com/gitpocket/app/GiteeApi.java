@@ -25,7 +25,8 @@ public final class GiteeApi {
     }
 
     public static JSONArray repos(String token) throws Exception {
-        return new JSONArray(get(withToken(BASE + "/user/repos?per_page=50&sort=updated&direction=desc", token), token));
+        return new JSONArray(get(withToken(BASE + "/user/repos?per_page=100&sort=updated&direction=desc"
+                + "&visibility=all&affiliation=owner,collaborator,organization_member", token), token));
     }
 
     public static JSONObject repo(String token, String owner, String repo) throws Exception {

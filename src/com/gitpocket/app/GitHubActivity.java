@@ -55,7 +55,8 @@ public class GitHubActivity extends android.app.Activity {
         super.onCreate(b);
         LinearLayout root = Ui.col(this);
         root.setBackgroundColor(Ui.BG);
-        root.addView(Ui.topbar(this, "GitHub", true, null, null));
+        root.addView(Ui.topbar(this, "GitHub", true, "云端", () ->
+                startActivity(new Intent(this, CloudReposActivity.class))));
 
         FrameLayout frame = new FrameLayout(this);
         root.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
